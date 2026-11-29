@@ -199,16 +199,30 @@ ok("a test account is left out", "smoke1234567@example.com" not in csv)
 ok("a closed account is left out", "closed@example.com" not in csv)
 
 print("\n[Digital ads: our own numbers survive a missing ad account]")
+# A team member who connected their own ad account while using the app as an agent: Digital ads
+# must not read it, report it, or let Pause/Run touch it. Only META_AD_ACCOUNT_ID counts.
+from app.db.session import AdAccount                                           # noqa: E402
+M.settings.ADMIN_EMAILS = "owner@resmara.com"
+_db = SessionLocal()
+_owner = _db.query(User).filter(User.email == "owner@resmara.com").first()
+_personal = AdAccount(user_id=_owner.id, platform="meta", advertiser_id="39063377",
+                      account_name="Adam French")
+_personal.access_token = "personal-token"
+_db.add(_personal)
+_db.commit()
+_db.close()
 ads = client.get("/api/admin/digital-ads", headers=auth)
 ok("the page answers without Meta", ads.status_code == 200, ads.status_code)
 ads = ads.json()
-ok("it says the account is not connected", ads["connected"] is False)
+ok("a team member's own ad account is not read as Resmara's", ads["connected"] is False, ads.get("why"))
 ok("no campaign is invented", ads["campaigns"] == [])
 ok("the paying agents we do own still show", ads["total"]["paying"] >= 1, ads["total"])
 ok("the campaign list names the missing variable",
    any("META_AD_ACCOUNT_ID" in (u.get("reason") or "") for u in ads["unavailable"]), ads["unavailable"])
 blocked = client.post("/api/admin/digital-ads/123456/status", headers=auth, json={"run": False})
 ok("pausing without an account is refused, not pretended", blocked.status_code == 400, blocked.status_code)
+mk = client.get("/api/admin/marketing", headers=auth).json()
+ok("Marketing does not name a personal account either", mk.get("ad_account") is None, mk.get("ad_account"))
 
 print("\n[Website: who came, and where they're counted]")
 site = client.get("/api/admin/website", headers=auth).json()
