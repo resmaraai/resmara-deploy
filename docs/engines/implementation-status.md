@@ -164,7 +164,7 @@ PR #31 (`30496f9`), inside the live build.
 | Card form inside our own pop-up (Stripe Elements), Change/Remove card, Coming up, receipts | **Built** (PR #41) |
 | Stripe Tax | **Built behind `RESMARA_STRIPE_TAX=1`** → blocked on switching Stripe Tax on in the Stripe dashboard (Dan/Adam) and registering in the states that require it |
 | Receipts, refunds, chargebacks, closing an account stops billing | **Built** (PR #41) |
-| Money emails: acknowledgment when Run it until it sells is turned on, yearly reminder, 30-day price notice | **Not built** — Build room #66, #67, #68 |
+| Money emails: acknowledgment when Run it until it sells is turned on, yearly reminder, 30-day price notice | **Built** — `app/services/consent.py`, the clock's daily reminder and `POST /api/admin/price-notice` |
 
 ---
 
@@ -202,9 +202,10 @@ tour itself, then "Let's start your first campaign" — shipped in PR #39 behind
 | 10 | Preview environments per PR | - | Render workspace upgrade ($25/mo) - not needed for launch | Dan (spend) |
 
 | 11 | Local top-agent numbers in the weekly trend brief | 4 | Instagram Business Discovery permission in the same App Review as #1 | Meta |
-| 12 | Any new build (posts, brand, Ask Resmara) | 2, 3, 4, 11 | Credits on the OpenAI account whose key is in `OPENAI_API_KEY` on Render; builds have failed since 19 Nov | Adam |
+| 12 | Any new build (posts, brand, Ask Resmara) | 2, 3, 4, 11 | Credits on the OpenAI account whose key is in `OPENAI_API_KEY` on Render (Dan added credits 25 Nov; confirm with one test build) | Dan/Adam |
 | 13 | Pay to unlock and Add card can't open the card form | 10 | `STRIPE_PUBLISHABLE_KEY` is empty on Render | Dan |
 
-Nothing else on the list is waiting on anyone: the remaining engine work is the three money emails
-(Build room #66, #67, #68) and the terms/renewal-consent records (#61, #62, #64, #65). Every other
-row in every brain is built.
+Nothing else on the list is waiting on anyone. The terms and renewal-consent record is built
+(accepted at sign-up, re-asked when the version changes, stored on the campaign with the time, IP
+and browser), and so are the three money emails (acknowledgment, yearly reminder, 30-day price
+notice). Every other row in every brain is built (checked line by line, 25 Nov).
