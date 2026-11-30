@@ -224,6 +224,39 @@ ok("pausing without an account is refused, not pretended", blocked.status_code =
 mk = client.get("/api/admin/marketing", headers=auth).json()
 ok("Marketing does not name a personal account either", mk.get("ad_account") is None, mk.get("ad_account"))
 
+print("\n[Digital ads: our own Facebook and Instagram]")
+from app.services import marketing_ads as MA                                   # noqa: E402
+soc = client.get("/api/admin/digital-ads/social", headers=auth)
+ok("the social block answers without Meta", soc.status_code == 200, soc.status_code)
+soc = soc.json()
+ok("with no token it names what is missing, and invents nothing",
+   soc["facebook"]["followers"] is None and "META_SYSTEM_TOKEN" in soc["instagram"]["why"], soc)
+os.environ["META_SYSTEM_TOKEN"] = "system-token"
+MA.settings.META_PAGE_ID, MA.settings.META_IG_ID = "1490440594147884", "17841433203917223"
+_recent = (datetime.utcnow() - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%S+0000")
+_old = (datetime.utcnow() - timedelta(days=60)).strftime("%Y-%m-%dT%H:%M:%S+0000")
+def _fake_get(client, path, params):
+    if path == "1490440594147884":
+        return {"name": "Resmara", "followers_count": 120, "access_token": "page-token"}, ""
+    if path.endswith("/published_posts"):
+        ok("Page posts are read with the Page token", params.get("access_token") == "page-token")
+        return {"data": [{"created_time": _recent}, {"created_time": _recent}, {"created_time": _old}]}, ""
+    if path == "17841433203917223":
+        return {"username": "resmaraai", "followers_count": 340}, ""
+    if path.endswith("/media"):
+        return {"data": [{"timestamp": _recent}, {"timestamp": _old}]}, ""
+    if path.endswith("/insights"):
+        return None, "Meta answered 400: reach is not available"
+    return None, "unexpected"
+MA._get = _fake_get
+soc = client.get("/api/admin/digital-ads/social", headers=auth).json()
+ok("Page followers and posts in the window", (soc["facebook"]["followers"], soc["facebook"]["posts"]) == (120, 2), soc["facebook"])
+ok("Instagram followers and posts in the window", (soc["instagram"]["followers"], soc["instagram"]["posts"]) == (340, 1), soc["instagram"])
+ok("a refused number is blank with Meta's reason, the rest still show",
+   soc["instagram"]["reach"] is None and "reach is not available" in soc["instagram"]["why"], soc["instagram"])
+os.environ.pop("META_SYSTEM_TOKEN", None)
+ok("the page has the social block", 'id="adsSocial"' in client.get("/admin.html").text)
+
 print("\n[Website: who came, and where they're counted]")
 site = client.get("/api/admin/website", headers=auth).json()
 split = {row["key"]: row for row in site.get("channel_split", [])}
