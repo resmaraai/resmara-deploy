@@ -166,8 +166,13 @@ def main() -> int:
     check("a saved card charges the waiting round straight away", row.get("status") == "renewed"
           and [o[0] for o in order] == ["charge", "launch"], (row, order))
     if row.get("new_boost_id"):
+        # "the next morning" is the midnight after the charge, not now+5 days: the charge is
+        # at now+4d1h, so between 23:00 and 23:59 UTC that +1h crosses midnight and a literal
+        # now+5 assertion lands a day early — a red gate on a green branch, purely the hour.
+        charge_at = now + timedelta(days=4, hours=1)
+        next_morning = (charge_at + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
         check("the old round had ended, so it goes live the next morning",
-              db.get(Boost, row["new_boost_id"]).go_live_date == (now + timedelta(days=5)).strftime("%Y-%m-%d"),
+              db.get(Boost, row["new_boost_id"]).go_live_date == next_morning.strftime("%Y-%m-%d"),
               db.get(Boost, row["new_boost_id"]).go_live_date)
 
     print("No card at all")
