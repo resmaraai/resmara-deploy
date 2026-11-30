@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import re
 import io
 import logging
@@ -403,12 +404,17 @@ async def design_posts(plan_posts: list[dict], boost, brand: dict | None,
         return out
 
     model_name = model()
+    sources: list[bytes] = []
     for index, post in enumerate(plan_posts):
         raw_mime = photo_for(post)
         if not raw_mime or not raw_mime[0]:
-            out["skipped"].append({"index": index, "reason": "no photo for this post"})
+            named = str((post or {}).get("photo_file") or "").strip() if isinstance(post, dict) else ""
+            out["skipped"].append({"index": index,
+                                   "reason": f"no photo for this post ({named})" if named
+                                   else "no photo for this post"})
             continue
         raw, mime = raw_mime
+        sources.append(hashlib.sha1(raw).digest())
         photo = _to_png(raw)
         brief = brief_for(post, boost, brand)
         expected = str(post.get("overlay") or post.get("headline") or "").strip()
@@ -464,6 +470,13 @@ async def design_posts(plan_posts: list[dict], boost, brand: dict | None,
             continue
         out["designed"].append({"index": index, "bytes": made, "mime": "image/png",
                                 "note": "designed"})
+    # A calendar built from one photograph looks like a mistake to the agent who asked for
+    # fourteen different rooms, so say it out loud even when the gallery really is that small.
+    reused = len(sources) - len(set(sources))
+    if reused:
+        out["notes"].append(
+            f"{reused} post(s) were designed from a photo another post already used; the gallery "
+            f"supplied {len(set(sources))} distinct photo(s) for {len(sources)} post(s)")
     return out
 
 
