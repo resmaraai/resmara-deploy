@@ -95,22 +95,10 @@ def _agents(db: Session) -> List[User]:
             and u.id not in tests]
 
 
-def _resmara_ad_account(db: Session) -> Optional[AdAccount]:
-    """Resmara's own ad account is an account owned by an operator."""
-    owners = db.query(User).filter(User.email.in_(_operator_emails() or {"-"})).all()
-    for owner in owners:
-        # access_token is a decrypting property, not a column: it cannot be filtered in SQL, so
-        # the newest rows are checked here. An account whose token will not decrypt is skipped.
-        for account in (db.query(AdAccount)
-                        .filter(AdAccount.user_id == owner.id)
-                        .filter(AdAccount.platform == "meta")
-                        .order_by(AdAccount.id.desc()).all()):
-            try:
-                if (account.access_token or "").strip():
-                    return account
-            except Exception:                                # noqa: BLE001 - an unreadable token
-                continue
-    return None
+# Resmara's own ad account comes only from the service settings (META_AD_ACCOUNT_ID and
+# META_SYSTEM_TOKEN). It is never an account a team member connected while using the app as an
+# agent: that would report, and let the Pause/Run buttons change, their personal or business ads.
+RESMARA_AD_ACCOUNT = None
 
 
 def _boost_price(boost: Boost) -> float:
@@ -212,8 +200,7 @@ def marketing(days: int = Query(30, ge=1, le=180),
     """One row per channel: cost, sign-ups, paying agents, money back and a verdict."""
     start, end = _window(days)
     window_days = (end - start).days
-    account = _resmara_ad_account(db)
-    insight = analytics.meta_insights(account, start, end)
+    insight = analytics.meta_insights(RESMARA_AD_ACCOUNT, start, end)
 
     agents = _agents(db)
     by_id = {u.id: u for u in agents}
@@ -361,8 +348,7 @@ def marketing(days: int = Query(30, ge=1, le=180),
         "campaigns_running": (db.query(func.count(Boost.id))
                               .filter(Boost.stage == "LIVE").scalar() or 0),
         "weeks": series_weeks,
-        "ad_account": ({"advertiser_id": insight["account_id"],
-                        "name": (account.account_name if account is not None else None)}
+        "ad_account": ({"advertiser_id": insight["account_id"], "name": "Resmara Ads"}
                        if insight["account_id"] else None),
         "unavailable": unavailable,
         "note": ("Ad spend is Resmara's own Meta account." if insight["connected"] else
@@ -425,8 +411,7 @@ def digital_ads(days: int = Query(30, ge=1, le=180),
     """Every campaign and ad on Resmara's own ad account, with the agents it brought in."""
     start, end = _window(days)
     window_days = (end - start).days
-    account = _resmara_ad_account(db)
-    listing = marketing_ads.campaigns(account, start, end)
+    listing = marketing_ads.campaigns(RESMARA_AD_ACCOUNT, start, end)
 
     agents = _agents(db)
     by_id = {u.id: u for u in agents}
@@ -538,7 +523,7 @@ def digital_ads_ads(campaign_id: str, days: int = Query(30, ge=1, le=180),
                     user=Depends(team_access.needs("business")), db: Session = Depends(get_db)):
     """The ads inside one campaign, with what each one cost and what it brought in."""
     start, end = _window(days)
-    result = marketing_ads.ads(_resmara_ad_account(db), campaign_id, start, end)
+    result = marketing_ads.ads(RESMARA_AD_ACCOUNT, campaign_id, start, end)
     for ad in result.get("ads", []):
         judged = _verdict(ad.get("spend_usd"), None)
         ad["verdict_text"] = judged["text"]
@@ -552,7 +537,7 @@ def digital_ads_status(object_id: str, payload: Dict[str, Any],
                        db: Session = Depends(get_db)):
     """Pause or run one ad or campaign. The page paints what Meta answered, not what we sent."""
     run = bool(payload.get("run"))
-    result = marketing_ads.set_status(_resmara_ad_account(db), object_id, run)
+    result = marketing_ads.set_status(RESMARA_AD_ACCOUNT, object_id, run)
     if not result.get("ok"):
         raise HTTPException(status_code=400, detail=result.get("why") or "Meta refused the change")
     return result
