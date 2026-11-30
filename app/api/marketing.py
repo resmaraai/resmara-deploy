@@ -534,6 +534,14 @@ def digital_ads_ads(campaign_id: str, days: int = Query(30, ge=1, le=180),
     return result
 
 
+@router.get("/admin/digital-ads/social")
+def digital_ads_social(days: int = Query(30, ge=1, le=180),
+                       user=Depends(team_access.needs("business"))):
+    """Resmara's own Facebook Page and Instagram: followers, posts and Instagram reach."""
+    start, end = _window(days)
+    return {"days": (end - start).days, **marketing_ads.social(start, end)}
+
+
 @router.post("/admin/digital-ads/{object_id}/status")
 def digital_ads_status(object_id: str, payload: Dict[str, Any],
                        user=Depends(team_access.needs("business")),

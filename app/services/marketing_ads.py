@@ -14,6 +14,7 @@ Two rules:
 """
 from __future__ import annotations
 
+import calendar
 import json
 import logging
 from datetime import datetime
@@ -141,3 +142,101 @@ def set_status(account: Any, object_id: str, run: bool) -> Dict[str, Any]:
         return {"ok": True, "status": "ACTIVE" if run else "PAUSED"}
     except Exception as exc:                                     # noqa: BLE001
         return {"ok": False, "why": f"Meta could not be reached ({type(exc).__name__})"}
+
+
+# ── Resmara's own Facebook Page and Instagram (Engine 9, section 3b) ──
+# Read with the same META_SYSTEM_TOKEN, for the Page in META_PAGE_ID and the Instagram account in
+# META_IG_ID. Each number is read on its own: one Meta refusal blanks that number with Meta's reason,
+# never the whole block, and nothing unread is shown as 0.
+
+def _get(client: httpx.Client, path: str, params: Dict[str, Any]) -> tuple[Optional[Dict[str, Any]], str]:
+    try:
+        response = client.get(f"{settings.graph_base}/{path}", params=params)
+    except Exception as exc:                                     # noqa: BLE001
+        return None, f"Meta could not be reached ({type(exc).__name__})"
+    if response.status_code >= 400:
+        detail = ""
+        try:
+            detail = ((response.json().get("error") or {}).get("message") or "")[:160]
+        except Exception:                                        # noqa: BLE001
+            detail = response.text[:160]
+        return None, f"Meta answered {response.status_code}: {detail or 'no message'}"
+    return response.json() or {}, ""
+
+
+def _count_since(client: httpx.Client, path: str, params: Dict[str, Any], start: datetime,
+                 stamp: str) -> tuple[Optional[int], str]:
+    """Count items newer than start, following at most 5 pages of 100."""
+    count, url_params = 0, {**params, "limit": 100}
+    for _ in range(5):
+        body, why = _get(client, path, url_params)
+        if body is None:
+            return None, why
+        rows = body.get("data") or []
+        for row in rows:
+            when = str(row.get(stamp) or "")[:19]
+            try:
+                if datetime.fromisoformat(when) >= start.replace(tzinfo=None):
+                    count += 1
+                else:
+                    return count, ""
+            except ValueError:
+                continue
+        after = ((body.get("paging") or {}).get("cursors") or {}).get("after")
+        if not after or not rows:
+            break
+        url_params = {**url_params, "after": after}
+    return count, ""
+
+
+def social(start: datetime, end: datetime) -> Dict[str, Any]:
+    """Followers, posts in the window and Instagram reach for Resmara's own accounts."""
+    token = analytics._env("META_SYSTEM_TOKEN")
+    page_id = (settings.META_PAGE_ID or "").strip()
+    ig_id = (settings.META_IG_ID or "").strip()
+    out: Dict[str, Any] = {
+        "facebook": {"connected": False, "name": None, "followers": None, "posts": None, "why": ""},
+        "instagram": {"connected": False, "username": None, "followers": None, "posts": None,
+                      "reach": None, "why": ""},
+    }
+    if not token:
+        out["facebook"]["why"] = out["instagram"]["why"] = "needs META_SYSTEM_TOKEN"
+        return out
+    with httpx.Client(timeout=TIMEOUT) as client:
+        if not page_id:
+            out["facebook"]["why"] = "needs META_PAGE_ID (Resmara's Facebook Page)"
+        else:
+            # A Page's own posts need its Page token, which the system token can ask for.
+            body, why = _get(client, page_id, {"fields": "name,followers_count,access_token",
+                                               "access_token": token})
+            fb = out["facebook"]
+            if body is None:
+                fb["why"] = why
+            else:
+                page_token = body.get("access_token") or token
+                fb.update(connected=True, name=body.get("name"), followers=body.get("followers_count"))
+                fb["posts"], fb["why"] = _count_since(
+                    client, f"{page_id}/published_posts",
+                    {"fields": "created_time", "access_token": page_token}, start, "created_time")
+        if not ig_id:
+            out["instagram"]["why"] = "needs META_IG_ID (Resmara's Instagram account)"
+        else:
+            ig = out["instagram"]
+            body, why = _get(client, ig_id, {"fields": "username,followers_count", "access_token": token})
+            if body is None:
+                ig["why"] = why
+            else:
+                ig.update(connected=True, username=body.get("username"),
+                          followers=body.get("followers_count"))
+                ig["posts"], posts_why = _count_since(
+                    client, f"{ig_id}/media", {"fields": "timestamp", "access_token": token},
+                    start, "timestamp")
+                reach, reach_why = _get(client, f"{ig_id}/insights", {
+                    "metric": "reach", "period": "day", "metric_type": "total_value",
+                    "since": calendar.timegm(start.timetuple()), "until": calendar.timegm(end.timetuple()),
+                    "access_token": token})
+                if reach is not None:
+                    data = (reach.get("data") or [{}])[0]
+                    ig["reach"] = ((data.get("total_value") or {}).get("value"))
+                ig["why"] = posts_why or reach_why
+    return out

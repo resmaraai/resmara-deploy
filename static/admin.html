@@ -936,6 +936,7 @@ html.dark .rel-body{color:#d6e6f1}
         <div id="adsHero"><div class="hint">Loading…</div></div>
         <div class="br-card" style="margin-top:0"><h3 class="card-title">Every campaign and ad we're running</h3><div id="adsList" class="hint">Loading…</div></div>
         <div class="hint" style="margin-top:8px">Sign-ups and paying agents are matched to the ad that brought them. Click a campaign to see its ads; pause or run any of them from its status.</div>
+        <div class="br-card"><h3 class="card-title">Our Facebook and Instagram · last 30 days</h3><div id="adsSocial" class="hint">Loading…</div></div>
       </div>
     </details>
 
@@ -2174,6 +2175,24 @@ let adsData = null, adsOpen = {}, adsDetail = {};
 async function loadAds(){
   try { adsData = await api('/api/admin/digital-ads'); } catch (err) { adsData = null; }
   paintAds();
+  loadAdsSocial();
+}
+// Resmara's own Page and Instagram. A number Meta would not give shows "—" with Meta's reason.
+async function loadAdsSocial(){
+  const el = $('adsSocial'); if (!el) return;
+  let s = null;
+  try { s = await api('/api/admin/digital-ads/social'); } catch (err) { s = null; }
+  if (!s) { el.className = 'hint'; el.textContent = 'Not readable yet: the back end did not answer.'; return; }
+  const n = v => v === null || v === undefined ? '—' : Number(v).toLocaleString('en-US');
+  const fb = s.facebook || {}, ig = s.instagram || {};
+  const row = (label, who, a) => '<tr><td>' + esc(label) + (who ? ' <span class="hint">' + esc(who) + '</span>' : '') + '</td>' +
+    '<td>' + n(a.followers) + '</td><td>' + n(a.posts) + '</td><td>' + ('reach' in a ? n(a.reach) : '—') + '</td>' +
+    '<td class="hint">' + esc(a.why || '') + '</td></tr>';
+  el.className = '';
+  el.innerHTML = '<div class="scrollx"><table style="min-width:560px"><thead><tr><th>account</th><th>followers</th><th>posts</th><th>reach</th><th></th></tr></thead><tbody>' +
+    row('Facebook Page', fb.name || '', fb) + row('Instagram', ig.username ? '@' + ig.username : '', ig) +
+    '</tbody></table></div><p class="hint" style="margin:8px 0 0">Posts and reach are for the last ' + esc(String(s.days || 30)) +
+    ' days. Facebook reach is left out because Meta no longer gives it for Pages.</p>';
 }
 function paintAds(){
   const h = $('adsHero'); if (!h) return;

@@ -97,6 +97,12 @@ paying agent", "Each week") move here, plus:
 - Today's "Is it worth it?" box comes off: the verdict lives on Marketing now.
 - Until Resmara's ad account is connected (`META_AD_ACCOUNT_ID`, `META_SYSTEM_TOKEN`), it says so, as
   today; sign-ups and paying agents still show, because they're counted from Resmara's own database.
+- **Only Resmara's own account** (Adam, 29 Nov): the page reads `META_AD_ACCOUNT_ID` (Resmara Ads,
+  1151413287580354) and never an ad account a team member connected while using the app as an agent.
+- **Our Facebook and Instagram** (Adam, 30 Nov): a small block at the bottom of the page for Resmara's
+  own Page (`META_PAGE_ID`, 1490440594147884) and Instagram @resmaraai (`META_IG_ID`,
+  17841433203917223): followers, posts in the last 30 days, and Instagram reach. Facebook reach is left
+  out (Meta no longer gives it for Pages). A number Meta won't give shows "—" with Meta's reason.
 
 ## 3a. Website
 
