@@ -228,6 +228,46 @@ def test_an_address_is_never_the_overlay():
     print("ok   an overlay is never just the address")
 
 
+def test_a_design_brief_names_its_own_photo():
+    class Row:
+        overlay_text = "Room to gather"
+        title = "Living room"
+        caption = "caption"
+        photo_room = "living room"
+        design_style = "framed"
+        details_treatment = "footer"
+        photo_file = "d.jpg"
+
+    brief = ce._design_brief(Row(), "Dustin · Lic. 01709563")
+    assert brief["photo_file"] == "d.jpg", "the design brief lost the post's photo name"
+    assert brief["overlay"] == "Room to gather" and brief["room"] == "living room"
+    print("ok   a design brief carries the post's own photo name")
+
+
+def test_the_design_step_gets_each_posts_own_photo():
+    gallery = [Photo(1, "a.jpg", "Kitchen"), Photo(4, "d.jpg", "Living Room")]
+    for p in gallery:
+        p.data = ("bytes-of-" + p.filename).encode()
+    by_name = {p.filename: p for p in gallery}
+    photo_for = ce._photo_lookup(by_name, gallery[0])
+    # The brief is a dict - exactly what design_posts is handed.
+    assert photo_for({"photo_file": "d.jpg"})[0] == b"bytes-of-d.jpg", \
+        "the design step was handed the fallback photo instead of the post's own"
+    assert photo_for({"photo_file": "a.jpg"})[0] == b"bytes-of-a.jpg"
+    print("ok   the design step gets each post's own photo")
+
+
+def test_a_post_naming_a_missing_photo_is_not_given_another():
+    gallery = [Photo(1, "a.jpg", "Kitchen")]
+    gallery[0].data = b"bytes-of-a.jpg"
+    photo_for = ce._photo_lookup({p.filename: p for p in gallery}, gallery[0])
+    assert photo_for({"photo_file": "zzz.jpg"}) is None, \
+        "a post that names a photo it cannot find was given a different photo"
+    # No name at all is the one case the fallback exists for.
+    assert photo_for({})[0] == b"bytes-of-a.jpg"
+    print("ok   a named-but-missing photo never becomes another photo")
+
+
 if __name__ == "__main__":
     test_room_family_collapses_aliases()
     test_no_space_repeats_while_rooms_remain()
@@ -238,6 +278,9 @@ if __name__ == "__main__":
     test_a_repeated_photo_is_as_far_apart_as_the_gallery_allows()
     test_a_video_photo_is_never_shown_again_as_a_still()
     test_an_address_is_never_the_overlay()
+    test_a_design_brief_names_its_own_photo()
+    test_the_design_step_gets_each_posts_own_photo()
+    test_a_post_naming_a_missing_photo_is_not_given_another()
     test_rewrite_falls_back_to_the_photos_own_tags()
     test_rewrite_uses_the_model_when_it_answers()
     test_hashtags_are_capped_at_five()
