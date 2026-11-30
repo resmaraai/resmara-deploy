@@ -907,6 +907,53 @@ def _asset_bytes(asset) -> bytes:
 
 
 
+def _photo_lookup(by_name: dict, fallback_asset):
+    """``photo_for(post)`` for the design step: the post's own photo, or nothing.
+
+    The post that reaches this function is the *brief dict*, so the name comes from the dict's
+    ``photo_file``. It used to be read with getattr() off a dict, which always returned "" and
+    quietly sent ``fallback_asset`` to all 14 posts - one staged living room on every day of the
+    calendar while the words described the rooms the calendar meant (344 Elk Dr, 2026-11-30).
+    A post that names a photo it cannot find gets None: an undesigned post is honest, a post of
+    the wrong room is not. The fallback is for the case where a post names no photo at all.
+    """
+
+    def _photo_for(post):
+        name = (post.get("photo_file") if isinstance(post, dict)
+                else getattr(post, "photo_file", "")) or ""
+        name = str(name).strip()
+        if name:
+            asset = by_name.get(name)
+            if asset is None:
+                return None
+        else:
+            asset = fallback_asset
+        if asset is None:
+            return None
+        raw = _asset_bytes(asset)
+        return (raw, getattr(asset, "content_type", "") or "image/png") if raw else None
+
+    return _photo_for
+
+
+def _design_brief(post, details_line: str) -> dict:
+    """One post's design brief. It carries the post's own ``photo_file``.
+
+    The design step looks the source photo up by that name, so a brief without it hands the
+    fallback photo to every post: one image on all fourteen days while the overlay text describes
+    the room the calendar meant. Every field here is the post's own; nothing is invented.
+    """
+    return {
+        "overlay": getattr(post, "overlay_text", "") or getattr(post, "title", "") or "",
+        "caption": getattr(post, "caption", "") or "",
+        "room": getattr(post, "photo_room", "") or "",
+        "style": getattr(post, "design_style", "") or "",
+        "treatment": getattr(post, "details_treatment", "") or "",
+        "details": details_line,
+        "photo_file": str(getattr(post, "photo_file", "") or "").strip(),
+    }
+
+
 def _store_design(db, boost, post, raw: bytes):
     """Write a designed post to uploads and the row, and return its public URL.
 
@@ -1932,21 +1979,19 @@ async def build_campaign(boost, db, *, force: bool = False, base_url: str = "",
                         .order_by(Post.day, Post.slot).all())
                 by_name = {getattr(a, "filename", ""): a for a in intact}
                 fallback_asset = intact[0] if intact else None
-
-                def _photo_for(post):
-                    asset = by_name.get(getattr(post, "photo_file", "") or "") or fallback_asset
-                    if asset is None:
-                        return None
-                    raw = _asset_bytes(asset)
-                    return (raw, getattr(asset, "content_type", "") or "image/png") if raw else None
+                _photo_for = _photo_lookup(by_name, fallback_asset)
 
                 details_line = " · ".join(x for x in [agent, phone, (f"Lic. {license_}" if license_ else ""), brokerage] if x)
-                briefs = [{"overlay": getattr(post, "overlay_text", "") or getattr(post, "title", "") or "",
-                           "caption": getattr(post, "caption", "") or "",
-                           "room": getattr(post, "photo_room", "") or "",
-                           "style": getattr(post, "design_style", "") or "",
-                           "treatment": getattr(post, "details_treatment", "") or "",
-                           "details": details_line} for post in rows]
+                briefs = [_design_brief(post, details_line) for post in rows]
+                # The brief's "the photograph shows" line must describe the photograph being sent.
+                # post.photo_room can carry the calendar's guess when the tagger left room empty
+                # (five photos at 344 Elk Dr), and a wrong room in the brief is how "French doors
+                # and fireplace" ends up on a living room that has neither.
+                for brief in briefs:
+                    asset = by_name.get(brief.get("photo_file") or "")
+                    if asset is not None:
+                        brief["room"] = str(getattr(asset, "room", "")
+                                            or _tag_value(asset, "ROOM") or "").strip()
                 design_brand = {**(brand if isinstance(brand, dict) else {}),
                                 **{k: v for k, v in (saved_kit or {}).items() if k in ("palette", "fonts")}}
                 say("designing the posts", posts=len(rows))
