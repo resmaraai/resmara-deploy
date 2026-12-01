@@ -107,6 +107,9 @@ this machine (a credential, an approval, or a purchase).
 | Meta's past rejections read back into new hooks | **Built 25 Nov** (`learning_library.lessons_note`) |
 | Monthly platform-rules refresh and banned hashtags | **Built 25 Nov** (`refresh_platform_rules`, `post_rules.allowed`; Render clock on the 1st) |
 | Weekly market trend brief, shared per market | **Built 25 Nov** from web research; **the local top-agent numbers are Blocked** on Meta App Review (Instagram Business Discovery) |
+| A listing with no video builds photo-only posts (the video rhythm no longer forces 4-5 empty "Video post" slots and the photo each one reserved) | **Built 1 Dec** (`content_engine._repair_video_mix(has_videos=)`, `plan_rules.validate_plan(has_videos=)`; `tests/test_video_mix_repair.py`) |
+| The build screen can be closed: the bar tracks the request, a step counter reports the engine's stage, and closing it is safe | **Built 1 Dec** (`static/review.js`, `leaveBuildScreen`) |
+| "Your campaign is ready" email once per build; a stopped build emails the agent (never "failure") and files a blocked card on the build room | **Built 1 Dec** (`campaign_emails.ready/incomplete`, `buildroom_sync.flag`; `tests/test_campaign_build_emails.py`) |
 
 ---
 
