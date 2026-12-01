@@ -192,6 +192,14 @@ details[open]>summary.campaign-step-title::after{content:'−'}
 button.campaign-primary:disabled,.review-approval button:disabled{background:#dce8ef;color:#52778f;border-color:#dce8ef;cursor:not-allowed}
 
 .campaign-build-track .robot-avatar{animation-duration:5.7s}
+/* The build screen: the robot crosses once (a loop reads as frozen, not busy) and the bar below
+ * tracks the request being accepted. The build itself runs on the server. */
+.campaign-build-track .robot-avatar{animation-iteration-count:1!important;animation-fill-mode:forwards}
+.campaign-build-bar{height:8px;border-radius:99px;background:#dce8ef;overflow:hidden;margin:14px 0 8px}
+.campaign-build-bar i{display:block;height:100%;width:0;border-radius:99px;background:#168ec5;transition:width .6s ease}
+html.dark .campaign-build-bar{background:#1f3d52}
+html.dark .campaign-build-bar i{background:#6cc4ee}
+@media(prefers-reduced-motion:reduce){.campaign-build-track .robot-avatar{animation:none!important}.campaign-build-bar i{transition:none}}
 
 .home-calendar-preview-body{padding:16px 24px 0}
 .home-preview-month{margin:0 0 14px}
@@ -987,6 +995,18 @@ input.photos-file{display:none!important}
 .photo-permission{display:flex!important;align-items:center;gap:12px;margin-top:18px;padding:14px 16px;border:1px solid #dcebf4;border-radius:12px;background:#f7fbff;font-size:14px;font-weight:600;color:#143a50;cursor:pointer}
 .photo-permission input{width:20px!important;height:20px!important;flex:none;margin:0!important;accent-color:#d94c0d;cursor:pointer}
 html.dark .shell .photo-permission{background:#0f2231;border-color:#23425a}
+
+/* The "Your setup" block on Accounts kept its pale card in dark mode, so white text sat on a
+ * near-white background (1.1:1) — on the one page the Meta review video films. Measured, not
+ * guessed: the contrast audit on the live page named .af-todo li, .acc-one and .acc-help>div. */
+html.dark .shell .acc-one,html.dark .shell .acc-help>div{background:#0f2231!important;border-color:#23425a!important;color:#d6e6f1!important}
+html.dark .shell .af-todo li{background:#13283a!important;color:#d6e6f1!important}
+html.dark .shell .af-todo li.done{background:#0c1d2b!important;border-color:#23425a!important}
+html.dark .shell .af-todo li b,html.dark .shell .af-txt p,html.dark .shell .af-txt small,
+html.dark .shell .acc-help p,html.dark .shell .acc-help small{color:#d6e6f1!important}
+html.dark .shell .af-todo .af-num{background:#1d3a50!important;color:#e2f0f8!important}
+html.dark .shell .acc-one li,html.dark .shell .acc-one li.done{border-top-color:#23425a!important}
+html.dark .shell .panel .eyebrow,html.dark .shell .card .eyebrow{color:#6cc4ee!important}
 /* The build button brings this box into view when it is not ticked, so say so loudly: a toast
  * three screens above the checkbox is what made the button look dead. */
 .photo-permission.needs-attention{border-color:#d94c0d!important;background:#fff3ec!important;box-shadow:0 0 0 3px rgba(217,76,13,.18)}

@@ -349,3 +349,37 @@ def sync(db: Session, payload: Dict[str, Any]) -> Dict[str, Any]:
         "live_commit": live_commit or None,
         "checked_at": datetime.now(timezone.utc).isoformat(),
     }
+
+
+# ── production events the board should carry ────────────────────────────────────────────────
+FLAG_BY = "resmara-app"
+
+
+def flag(db: Session, *, marker: str, title: str, notes: str, area: str = "back_end",
+         status: str = "blocked", assignee: Optional[str] = None) -> BuildroomTask:
+    """One card for something that actually happened in production, written once.
+
+    A campaign build that stops is a client who paid and got nothing, so it belongs on the board
+    the team actually looks at rather than only in a log. ``marker`` is what makes it idempotent:
+    the same event twice appends a dated line to the card it already has instead of opening a
+    second one, and a repeat after the card was finished reopens nothing — it adds the line, so
+    somebody can see it happened again.
+    """
+    tag = f"[flag:{marker}]"
+    existing = db.query(BuildroomTask).filter(BuildroomTask.notes.contains(tag)).first()
+    if existing is not None:
+        _append(existing, notes)
+        db.commit()
+        return existing
+    task = BuildroomTask(
+        title=title[:240],
+        area=area,
+        status=status,
+        notes=f"{notes}\n{tag}",
+        assigned_to=assignee or None,
+        created_by=FLAG_BY,
+    )
+    db.add(task)
+    db.commit()
+    db.refresh(task)
+    return task
