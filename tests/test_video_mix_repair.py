@@ -103,6 +103,65 @@ check("a genuinely video-free plan keeps the note",
       len(_scrub_stale_video_notes(notes, static_only)) == 3,
       _scrub_stale_video_notes(notes, static_only))
 
+print("\n=== a listing with no video is never given video slots ===")
+# The repair used to force the spec's third-of-the-calendar video rhythm even when the video
+# library was empty, so a photo-only gallery shipped four or five "Video post" slots with no video
+# behind them. Nothing could publish those, and it read as the engine inventing work.
+plan7 = make_plan(14, video_positions=(0, 3, 6, 9), main_video_at=0)
+out7, notes7 = _repair_video_mix(plan7, 14, 1, has_videos=False)
+check("no video library: every slot becomes a photo post",
+      all(x.get("kind") == "static" for x in out7["posts"]), kinds(out7))
+check("no video library: no videoFileId survives",
+      not any(x.get("videoFileId") for x in out7["posts"]))
+check("no video library: the change is reported to the agent",
+      any("no video" in n for n in notes7), notes7)
+plan8 = make_plan(14)
+out8, notes8 = _repair_video_mix(plan8, 14, 1, has_videos=False)
+check("no video library: an already-photo plan is left alone and unreported",
+      notes8 == [] and all(x.get("kind") == "static" for x in out8["posts"]), notes8)
+# The default keeps the old behaviour for callers that do not know about a library.
+plan9 = make_plan(14)
+out9, _ = _repair_video_mix(plan9, 14, 1)
+check("default still applies the rhythm rule",
+      sum(1 for k in kinds(out9) if k in ("main_video", "short_video")) >= 4, kinds(out9))
+
+print("\n=== a photo-only campaign never shows the same photo twice ===")
+# What Adam saw on the Coggins test: 20 photos, 14 posts, and the same picture on two of them.
+# The cause was structural - five video slots each "reserved" a photo for a clip that never
+# existed, so the twelve statics had to share the shrinking pool. Repairing to photo-only gives
+# fourteen statics a pool of all twenty.
+from app.services.content_engine import assign_gallery  # noqa: E402
+
+ROOMS = ["kitchen", "living room", "bedroom", "bathroom", "exterior", "backyard", "office", "aerial",
+         "dining room", "primary bedroom", "hallway", "garage", "laundry", "entry", "pool",
+         "outdoor living", "sunroom", "den", "staircase", "patio"]
+
+
+class Asset:
+    def __init__(self, i):
+        self.url = f"/uploads/p{i}.jpg"
+        self.filename = self.original_name = f"p{i}.jpg"
+        self.room = ROOMS[i]
+        self.social_score = 9
+        self.kind = "photo"
+        self.tags = []
+        self.see = self.story = ""
+
+
+gallery20 = [Asset(i) for i in range(20)]
+video_plan = {"posts": []}
+for i in range(14):
+    post = {"day": i + 1, "slot": 1, "caption": "c",
+            "kind": "short_video" if i in (0, 3, 6, 9, 12) else "static",
+            "photoFile": f"p{i}.jpg", "postType": "photo"}
+    video_plan["posts"].append(post)
+video_plan["posts"][0]["kind"] = "main_video"
+repaired, _ = _repair_video_mix(video_plan, 14, 1, has_videos=False)
+rows = assign_gallery(repaired["posts"], gallery20)
+urls = [r["url"] for r in rows]
+check("photo-only: fourteen posts draw fourteen different photos",
+      len(set(urls)) == 14 and all(urls), [u for u in urls if urls.count(u) > 1])
+
 print("\n=== degenerate input is safe ===")
 check("empty plan", _repair_video_mix({}, 14, 1)[1] == [])
 check("no posts key", _repair_video_mix({"posts": []}, 14, 1)[1] == [])

@@ -1383,7 +1383,7 @@ async def _fill_missing_posts(plan: dict, missing: list, *, days: int, per_day: 
     return added
 
 
-def _repair_video_mix(plan: dict, days: int, per_day: int):
+def _repair_video_mix(plan: dict, days: int, per_day: int, has_videos: bool = True):
     """Put the video posts back into the spec's rhythm before we validate.
 
     The doc-10 rule is a hard one: at least roughly a third of the posts are video, never
@@ -1403,6 +1403,26 @@ def _repair_video_mix(plan: dict, days: int, per_day: int):
         return plan, []
 
     n = len(posts)
+    # A listing with no video at all must not be handed video slots. The rhythm rule asks for a
+    # third of the calendar to be video, and the repair below enforced that even when the video
+    # library was empty - so a photo-only gallery shipped four or five "Video post" slots with no
+    # video behind them, and nothing could publish them. Photo-only means photo-only.
+    if not has_videos:
+        turned = 0
+        for post in posts:
+            if not isinstance(post, dict):
+                continue
+            if post.get("kind") in ("main_video", "short_video"):
+                post["kind"] = "static"
+                post.setdefault("postType", "photo")
+                post.pop("videoFileId", None)
+                if not str(post.get("photoFile") or "").strip():
+                    post["photoFile"] = "NEEDS PHOTO"
+                turned += 1
+        if turned:
+            return plan, [f"video mix: {turned} video slot(s) turned into photo posts - "
+                          "this listing has no video"]
+        return plan, []
     target = llm._video_count(n)
     if target <= 0:
         return plan, []
@@ -1832,7 +1852,12 @@ async def build_campaign(boost, db, *, force: bool = False, base_url: str = "",
             "the scope asked for.")
     else:
         missing_info_early = None
-    plan, repairs = _repair_video_mix(plan, days, per_day)
+    _library = str(video_library or "").strip().lower()
+    # A library file or the listing's own probed video (boost.video_url): either one means the
+    # campaign really can carry video, so the rhythm rule applies.
+    has_videos = bool((_library and _library != "empty")
+                      or (getattr(boost, "video_url", "") or "").strip())
+    plan, repairs = _repair_video_mix(plan, days, per_day, has_videos=has_videos)
     # A listing video makes day 1 the tour and the ad a single video ad (Post Engine §6.6).
     # Applied before the gallery assignment so the video post does not fight a photo for day 1,
     # and recorded in the notes because the agent should know which of the two they are getting.
@@ -1870,7 +1895,9 @@ async def build_campaign(boost, db, *, force: bool = False, base_url: str = "",
             " wrote it from the agent card (a value that was not given prints MISSING)."
         )
     inline_fixed = _split_inline_closing(plan, agent=agent)
-    violations = validate_plan(plan, days, per_day)
+    # Same rule as the repair above: a listing with no video is not judged against the video
+    # rhythm, so a photo-only campaign does not come back flagged for having no video posts.
+    violations = validate_plan(plan, days, per_day, has_videos=has_videos)
     if inline_fixed:
         engine_notes.append(
             f"{inline_fixed} caption(s) had the closing contact line on the same line as the copy;"

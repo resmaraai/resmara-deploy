@@ -152,3 +152,42 @@ def card_expiring(db, boost: Boost, label: str, ends: str) -> bool:
                 f"The {label} that pays for Run it until it sells on {street(boost)} expires at the end of "
                 f"{ends}. Add your new card so the next round isn't held up.",
                 "Update your card", billing_link())
+
+
+# ------------------------------------------------------------------ the build itself
+# Nothing told the agent when a build finished or stopped. The build screen is a 17-minute wait,
+# and the agreed design (1 Dec meeting) is that the agent is told they can close it — so the email
+# is the only thing that says "your campaign is ready". A build that stops is the same problem in
+# the other direction: the agent paid and would otherwise hear nothing at all. Both are worded for
+# a customer, not a developer: the second one never says "failure" and never claims a refund that
+# did not happen.
+BUILD_KEYS = ("build-ready", "build-incomplete")
+
+
+def ready(db, boost: Boost) -> bool:
+    """The campaign is built: one email, once per build, with the link to review it."""
+    s = street(boost)
+    return send(db, boost, "build-ready", f"{s} is ready to review",
+                f"Your 14-day campaign for {s} is built: the posts, the captions and the ad, "
+                "all from the photos and details you gave us. Have a look whenever you like - "
+                "nothing is published until you approve it.",
+                "Review your campaign", campaign_link(boost))
+
+
+def incomplete(db, boost: Boost, reason: str = "", refunded: bool = False) -> bool:
+    """The build stopped. Tell the agent, without calling it a failure and without blaming them.
+
+    ``refunded`` is the money sentence and it is only ever the truth the refund call returned: a
+    refund that did not happen is silence about money, never a promise.
+    """
+    s = street(boost)
+    money = (" The $49 for this campaign has been refunded to your card."
+             if refunded else "")
+    why = (f" ({reason.strip()[:200]})" if reason and reason.strip() else "")
+    return send(db, boost, "build-incomplete", f"A quick note about your {s} campaign",
+                f"We hit a snag while building your 14-day campaign for {s}{why}, so it isn't "
+                "ready yet. Nothing you did caused it and there is nothing you need to do - the "
+                "team has been flagged and is looking at it. Your photos and the details you "
+                "approved are all saved, so nothing needs entering again, and we'll email you the "
+                "moment it is ready to review." + money,
+                "See your campaign", campaign_link(boost))
