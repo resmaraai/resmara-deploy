@@ -26,6 +26,7 @@ from datetime import datetime, timezone
 
 import httpx
 
+from app.core import meta_scopes
 from app.core.config import settings
 
 # Consent wording is versioned so a change to the Terms can ask returning clients again.
@@ -45,9 +46,14 @@ def login_redirect_uri() -> str:
 
 
 def login_scopes() -> str:
-    # Facebook Login for an account needs nothing beyond the identity; the Page/Instagram/ad
-    # permissions are asked for in the same dialog only once App Review has them.
-    return getattr(settings, "FB_LOGIN_SCOPES", "") or "public_profile,email"
+    """The permissions the sign-in dialog asks for - the same list Connect Meta asks for.
+
+    Asking only for public_profile/email is what Meta refused on 30 Nov 2026 ("This app needs at
+    least one supported permission") because the app's use cases are the business ones. One
+    pop-up now signs the customer in and connects their Page, Instagram and ad account, which is
+    the flow Engine 1 Part A describes. The list and its reader live in app/core/meta_scopes.py.
+    """
+    return ",".join(meta_scopes.login_scopes())
 
 
 def graph_base() -> str:

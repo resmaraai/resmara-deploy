@@ -94,6 +94,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.main import app  # noqa: E402
 from app.core.config import settings  # noqa: E402
+from app.api.oauth import META_SCOPES as CONSENT_SCOPES  # noqa: E402
+from app.db.session import MetaConnection  # noqa: E402
 settings.GRAPH_API_BASE = MOCK.url
 from app.db.session import Base, Boost, Event, SessionLocal, User, engine  # noqa: E402
 from app.db.migrate import migrate  # noqa: E402
@@ -144,8 +146,16 @@ q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
 check("  ...for the live Resmara app", q.get("client_id") == ["1135911812356864"], url[:200])
 check("  ...returning to the login callback",
       q.get("redirect_uri") == ["https://www.resmara.com/api/auth/facebook/callback"], str(q.get("redirect_uri")))
-check("  ...asking only for identity until App Review", q.get("scope") == ["public_profile,email"],
-      str(q.get("scope")))
+# 30 Nov 2026: this dialog asked public_profile,email only and Meta refused to open it at all
+# ("This app needs at least one supported permission"), locking every customer out. It now asks
+# what Connect Meta asks - one pop-up signs in and connects Meta (app/core/meta_scopes.py).
+check("  ...asking the same permissions Connect Meta asks for",
+      q.get("scope") == [",".join(CONSENT_SCOPES)], str(q.get("scope")))
+check("  ...including a business permission, or Meta will not open the dialog",
+      bool(set(CONSENT_SCOPES) & {"ads_management", "business_management", "pages_show_list"}),
+      str(CONSENT_SCOPES))
+check("  ...and never identity-only, which is the lockout this test exists for",
+      set(CONSENT_SCOPES) != {"public_profile", "email"}, str(CONSENT_SCOPES))
 check("  ...with a signed state", "." in (q.get("state") or [""])[0], str(q.get("state"))[:80])
 
 r = client.get("/api/auth/facebook/callback?code=code-jamie&state=forged.abc&format=json")
@@ -166,6 +176,13 @@ check("  ...stamped with the consent they gave",
       str((jamie.terms_accepted_at, jamie.terms_version)) if jamie else "")
 check("  ...and the welcome email went, from their real facts",
       any("Welcome to Resmara" in s[1] for s in sent[before:]), str([s[1] for s in sent[before:]]))
+
+db = SessionLocal()
+conn = db.query(MetaConnection).filter(MetaConnection.user_id == jamie.id).first()
+db.close()
+check("  ...and the sign-in itself saved the Meta connection (Page, Instagram, ad account follow)",
+      conn is not None and conn.access_token == "tok-code-jamie",
+      "no meta connection row" if conn is None else str(conn.access_token))
 
 r = client.post("/api/auth/facebook/exchange", json={"ticket": body.get("ticket")})
 check("the ticket becomes a session", r.status_code == 200 and r.json().get("access_token"), r.text[:200])
