@@ -82,8 +82,13 @@ def caption_body_and_closing(caption: str):
     return body, closing
 
 
-def validate_plan(plan: dict, days: int, per_day: int) -> list:
-    """Return a list of human-readable violations of the hard rules."""
+def validate_plan(plan: dict, days: int, per_day: int, has_videos: bool = True) -> list:
+    """Return a list of human-readable violations of the hard rules.
+
+    ``has_videos`` False means the listing has no video at all, so the two video rules (never two
+    adjacent, and roughly a third of the calendar) do not apply: a photo-only campaign is not a
+    plan that broke the rhythm rule, it is a campaign that should have no video slots.
+    """
     violations: list = []
     if not isinstance(plan, dict):
         return ["plan is not a JSON object"]
@@ -188,14 +193,14 @@ def validate_plan(plan: dict, days: int, per_day: int) -> list:
 
     # 3. no two videos adjacent in calendar order
     kinds = [p.get("kind") if isinstance(p, dict) else None for p in posts]
-    for i in range(1, len(kinds)):
+    for i in (range(1, len(kinds)) if has_videos else ()):
         if kinds[i] in VIDEO_KINDS and kinds[i - 1] in VIDEO_KINDS:
             violations.append(
                 f"rhythm: two video posts are adjacent at positions {i - 1} and {i} "
                 f"(calendar order); a static post must separate every two videos"
             )
 
-    # 4. video share >= 1/3 and <= 2/5
+    # 4. video share >= 1/3 and <= 2/5 (skipped when the listing has no video to use)
     #
     # For a few campaign lengths the two bounds cannot both be met by any whole number of
     # videos (7 posts: a third is 2.33 so 3 videos is the floor, but 3/7 is 42.9% and the
@@ -204,7 +209,7 @@ def validate_plan(plan: dict, days: int, per_day: int) -> list:
     # of flagging every possible plan for a length the campaign can legitimately have
     # (campaign_days is clamped to 7..60).
     vcount = sum(1 for k in kinds if k in VIDEO_KINDS)
-    if n > 0:
+    if n > 0 and has_videos:
         lo = -(-n // 3)
         hi = max(lo, (2 * n) // 5)
         if vcount < lo:

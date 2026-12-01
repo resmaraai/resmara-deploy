@@ -468,11 +468,30 @@ async function buildCampaignFromBackend(){
   return;
  }
  ReviewStudio.building.add(r);
- show(`<span class="eyebrow">BUILDING YOUR CAMPAIGN</span><h2>Resmara is turning your scope into a campaign.</h2><div class="audit-track campaign-build-track"><span class="robot-avatar" aria-hidden="true"></span></div><p role="status">Running the content engine…</p>`);
+ // The build runs on the server (POST /build answers 202), so this screen's job is to make the
+ // request and then get out of the way. Agreed 1 Dec: the bar tracks the request only, the robot
+ // crosses once instead of looping, and the agent is told plainly that closing the page is safe
+ // and an email will follow. Looping a robot for 17 minutes read as frozen, not busy.
+ show(`<span class="eyebrow">BUILDING YOUR CAMPAIGN</span><h2>Your campaign is being built.</h2>
+ <div class="audit-track campaign-build-track"><span class="robot-avatar" aria-hidden="true"></span></div>
+ <div class="campaign-build-bar" id="buildBar" role="progressbar" aria-label="Sending your campaign to Resmara" aria-valuemin="0" aria-valuemax="100" aria-valuenow="8"><i style="width:8%"></i></div>
+ <p role="status" id="buildStatus">Sending your campaign to Resmara…</p>
+ <p class="fine" id="buildNote">This page updates as Resmara works. You can leave it at any time.</p>
+ <div class="modal-actions" id="buildActions"></div>`);
  const progress=modal.querySelector('[role="status"]');
+ const buildBar=modal.querySelector('#buildBar'), buildFill=buildBar&&buildBar.querySelector('i');
+ const buildNote=modal.querySelector('#buildNote'), buildActions=modal.querySelector('#buildActions');
+ // What the request being accepted means, in the agent's words. Called as soon as /build answers.
+ const buildHandedOff=()=>{
+  if(buildBar){buildBar.setAttribute('aria-valuenow','100');buildBar.setAttribute('aria-label','Campaign received');if(buildFill)buildFill.style.width='100%'}
+  if(progress)progress.textContent='Campaign received. Resmara is building your 14 days now.';
+  if(buildNote)buildNote.innerHTML='You can close this page and get on with your day. Resmara builds in the background, and we’ll email you at '+(state.email?esc(state.email):'your account email')+' the moment your campaign is ready to review.';
+  if(buildActions)buildActions.innerHTML='<button type="button" class="campaign-primary" onclick="leaveBuildScreen()">Back to my campaigns</button><button type="button" class="alt" onclick="modal.close()">Stay on this page</button>';
+ };
  let finalStatus=null;
  try{
   const started=await RM.buildCampaign(boostId,{force:false,photo_permission:true});
+  if(started&&started.status==='running')buildHandedOff();
   // The build is a background run (four model calls, minutes long) — a single request would be
   // cut by any hosted proxy. Poll the status, then read the posts it wrote.
   if(started&&started.status==='running'){
@@ -486,7 +505,15 @@ async function buildCampaignFromBackend(){
      const secs=Math.round((Date.now()-waitStart)/1000);
      // Engine 3, section 3: what it is doing right now, in the agent's words.
      const STAGE={'photos tagged':'Picking the best photos','searching the listing sites':'Searching Zillow, Realtor.com, Redfin and other sites',"building the home's file":"Building the home’s file",'planning the calendar':'Planning your 14 days','calendar drafted':'Writing 14 days of posts in your voice','writing photo copy':'Writing 14 days of posts in your voice','writing posts':'Writing 14 days of posts in your voice','designing the posts':'Designing your posts, the ad and your listing page'};
-     progress.textContent=`${STAGE[st.stage]||'Reading your listing'}… ${secs}s${st.posts_created?` · ${st.posts_created} posts drafted`:''}`;
+     const STEPS=['photos tagged','searching the listing sites',"building the home's file",'planning the calendar','calendar drafted','writing photo copy','writing posts','designing the posts'];
+     const step=Math.max(1,STEPS.indexOf(st.stage)+1);
+     progress.textContent=`Step ${step} of ${STEPS.length} · ${STAGE[st.stage]||'Reading your listing'}… ${secs}s${st.posts_created?` · ${st.posts_created} posts drafted`:''}`;
+     if(buildBar&&buildFill){
+      const pct=st.status==='done'?100:Math.min(95,12+step*10);
+      buildBar.setAttribute('aria-valuenow',String(pct));
+      buildBar.setAttribute('aria-label',(STAGE[st.stage]||'Building your campaign')+' — step '+step+' of '+STEPS.length);
+      buildFill.style.width=pct+'%';
+     }
     }
     if(st.status==='error') throw new Error(st.error||'The content engine stopped without an error message.');
     if(st.status==='done'){finalStatus=st;last='done';break}
@@ -510,8 +537,16 @@ async function buildCampaignFromBackend(){
   if(e&&e.status===402){ReviewStudio.building.delete(r);if(typeof unlockCard==='function'){unlockCard(boostId,([...state.campaigns,...examples][ReviewStudio.active]||{}).address,{price_cents:e.detail&&e.detail.price_cents});return}showPaywall(boostId,e.detail);return}
   // One locked campaign at a time: unlock (or replace) the waiting one first.
   if(e&&e.status===409&&e.detail&&e.detail.error==='unlock_first'&&typeof unlockFirst==='function'){ReviewStudio.building.delete(r);unlockFirst(e.detail);return}
-  if(progress?.isConnected&&modal.open)show(`<h2>Campaign build paused</h2><p>${esc(e.message)}</p><p class="fine">Your approved scope is saved. You can retry any time.</p><div class="modal-actions"><button class="alt" onclick="modal.close()">Back to campaign</button></div>`);
+  if(progress?.isConnected&&modal.open)show(`<h2>We hit a snag building your campaign</h2><p>Nothing you did caused it, and there is nothing you need to do: the team has been notified and is looking at it.</p><p class="fine">Your photos and the details you approved are saved, so nothing needs entering again. A build that doesn't finish is never charged for.</p><div class="modal-actions"><button class="alt" onclick="modal.close()">Back to campaign</button><button class="campaign-primary" onclick="rebuildLiveCampaign()">Try again</button></div>`);
  }finally{ReviewStudio.building.delete(r)}
+}
+
+// Leaving the build screen is not abandoning the build: the run is on the server and the email
+// arrives either way. Closing the dialog is all this does.
+function leaveBuildScreen(){
+ if(modal&&modal.open)modal.close();
+ if(typeof dashboard==='function')dashboard('campaigns');
+ toast('Resmara is building your campaign. We’ll email you when it’s ready to review.');
 }
 
 // Launch the approved campaign through the real API (POST /api/launch).

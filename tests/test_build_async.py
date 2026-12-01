@@ -32,7 +32,10 @@ def main() -> int:
     os.environ["DATABASE_URL"] = f"sqlite:///{db}/app.db"
     os.environ["UPLOAD_DIR"] = str(Path(db) / "uploads")
     # No engine endpoint -> the offline fixture path, so this test spends nothing.
-    for key in ("RESMARA_ENGINE_BASE_URL", "RESMARA_ENGINE_API_KEY", "OPENAI_API_KEY", "OPENAI_BASE_URL"):
+    # Also no mail transport: a build that reaches the "your campaign is ready" email must never
+    # send a real one from a test run.
+    for key in ("RESMARA_ENGINE_BASE_URL", "RESMARA_ENGINE_API_KEY", "OPENAI_API_KEY", "OPENAI_BASE_URL",
+                "RESEND_API_KEY", "SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD"):
         os.environ.pop(key, None)
     for mod in [m for m in list(sys.modules) if m.startswith("app.")]:
         del sys.modules[mod]
@@ -104,6 +107,19 @@ def main() -> int:
         check("the run reports the posts it wrote", (status.get("posts_created") or 0) == 14, str(status.get("posts_created")))
         posts = client.get(f"/api/boosts/{boost_id}/posts", headers=h).json()
         check("the posts are readable afterwards", len(posts) == 14, str(len(posts)))
+
+        # The build screen now says "close this, we'll email you", so a finished build has to
+        # actually try that email. No provider is configured in this process, so the proof is the
+        # attempt the engine recorded - once, under the "build-ready" key.
+        from app.db.session import Event as _Event
+        _ev = SessionLocal()
+        try:
+            _sent = [(e.payload or {}) for e in _ev.query(_Event).filter(
+                _Event.boost_id == boost_id, _Event.event_type == "campaign_email").all()]
+        finally:
+            _ev.close()
+        check("a finished build tries the 'your campaign is ready' email",
+              [p.get("key") for p in _sent].count("build-ready") == 1, str(_sent))
 
         # A build that is genuinely running must read as running. This is what the live site got
         # wrong: the status came from a dict in the web process, so the first poll after a deploy

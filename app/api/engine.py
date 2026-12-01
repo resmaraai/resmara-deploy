@@ -90,6 +90,40 @@ class BuildRequest(BaseModel):
     photo_permission: bool = False
 
 
+def _tell_agent_and_team(db: Session, boost: Boost, reason: str, refund) -> None:
+    """A build that stopped is a customer who paid and then heard nothing: say so, twice.
+
+    The agent gets one email that never uses the word "failure" and only makes a money claim the
+    refund call actually returned; the team gets one card on the build room, because a client's
+    paid campaign going quiet is the sort of thing that must not live only in a log. Neither half
+    may raise: the build has already failed, and its own report must not fail it again.
+    """
+    from app.services import buildroom_sync, campaign_emails
+    refunded = bool((refund or {}).get("refunded")) if isinstance(refund, dict) else False
+    posts = 0
+    try:
+        posts = db.query(Post).filter(Post.boost_id == boost.id).count()
+    except Exception:  # noqa: BLE001
+        db.rollback()
+    if posts == 0:
+        try:
+            campaign_emails.incomplete(db, boost, reason, refunded=refunded)
+        except Exception:  # noqa: BLE001
+            db.rollback()
+    try:
+        street = (boost.address or "a campaign").split(",")[0].strip()
+        buildroom_sync.flag(
+            db, marker=f"build-stopped:boost-{boost.id}",
+            title=f"Campaign build stopped: {street} (boost {boost.id})",
+            notes=(f"Boost {boost.id} ({boost.address or 'unknown address'}) stopped with "
+                   f"{posts} post(s) written.\nReason: {reason}\n"
+                   f"Refund: {'yes' if refunded else 'no - check refund_failed events'}\n"
+                   f"Owner: user {boost.user_id}"),
+        )
+    except Exception:  # noqa: BLE001
+        db.rollback()
+
+
 async def _run_build(boost_id: int, user_id: int, force: bool, openings: Optional[dict]):
     """The actual engine run, on its own session so it outlives the request that started it."""
     from app.services.content_engine import build_campaign as run_engine
@@ -107,6 +141,10 @@ async def _run_build(boost_id: int, user_id: int, force: bool, openings: Optiona
         # difference between "never started" and "started and was cut off".
         _log(db, user, boost_id, "build_started", {"force": bool(force)})
         db.commit()
+        # A rebuild is a new build: the "ready" / "we hit a snag" emails are once per build, not
+        # once per campaign, or a campaign built twice would only ever email the first time.
+        from app.services import campaign_emails
+        campaign_emails.forget(db, boost, *campaign_emails.BUILD_KEYS)
         from app.services import llm
 
         def progress(stage, **extra):
@@ -131,6 +169,13 @@ async def _run_build(boost_id: int, user_id: int, force: bool, openings: Optiona
             "tokens": spent.get("total_tokens"), "calls": spent.get("calls"),
         })
         db.commit()
+        # The build screen tells the agent they can close it, so this email is the only thing
+        # that says the campaign is ready. Sent once per build, and only when it has posts.
+        if (result.get("posts_created") or 0) > 0:
+            try:
+                campaign_emails.ready(db, boost)
+            except Exception:  # noqa: BLE001 - a mail outage must not undo a finished build
+                db.rollback()
         # A saved card unlocks the campaign as soon as it's built; without one (or declined) it
         # opens locked with the pay card on top.
         if result.get("posts_created") and is_locked(boost, user, db):
@@ -161,6 +206,7 @@ async def _run_build(boost_id: int, user_id: int, force: bool, openings: Optiona
             # money back now rather than waiting for someone to notice.
             if boost and (state.get("posts_created") or 0) == 0:
                 state["refund"] = await refund_after_failure_async(db, boost)
+                _tell_agent_and_team(db, boost, provider_error_text(e)[:400], state.get("refund"))
         except Exception:
             db.rollback()
     finally:
@@ -278,7 +324,9 @@ def _mark_interrupted(db: Session, boost: Boost, reason: str, user_id: int | Non
     if uid:
         _log(db, User(id=uid), boost.id, "error", {"where": "build_campaign", "error": reason})
     db.commit()
-    return refund_after_failure(db, boost)
+    refund = refund_after_failure(db, boost)
+    _tell_agent_and_team(db, boost, reason, refund)
+    return refund
 
 
 async def refund_after_failure_async(db: Session, boost: Boost) -> dict:
