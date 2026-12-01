@@ -13,28 +13,14 @@ from datetime import datetime, timedelta
 
 router = APIRouter()
 
-# Permissions asked for at consent time. Meta rejects the whole dialog with "Invalid Scopes"
-# if any one of them is not enabled for this app's use cases, so keep the list in .env
-# (META_SCOPES, comma separated) and trim it as products are added to the Meta app.
-_DEFAULT_SCOPES = [
-    "ads_management", "business_management", "pages_read_engagement", "pages_show_list",
-    # Publishing: granted once the "Manage everything on your Page" and "Manage messaging &
-    # content on Instagram" use cases exist on the app (added 2026-11-05). Ask for nothing
-    # the app is not entitled to - one unknown scope fails the entire dialog.
-    "pages_manage_posts", "instagram_basic", "instagram_content_publish",
-    # Reports, the ad and leads (Engine 6), on the app's use cases and in App Review since 23 Nov:
-    # post and ad numbers, the ad as the agent's Page, comment leads, and the agent's own
-    # "Under contract!" posts.
-    "read_insights", "ads_read", "pages_manage_ads", "instagram_manage_insights",
-    "instagram_manage_comments", "pages_read_user_content",
-    # App Review, 24 Nov: comment replies on our own posts (instagram_manage_comments), the
-    # Page's own feed (pages_read_user_content) and the login address the App Review video has
-    # to show on the consent screen (email). All three are submitted to Meta; the recording
-    # needs the dialog to ask for them, so they belong in the default list as well as in
-    # render.yaml - the live service's META_SCOPES value is what the dialog actually sends.
-    "email",
-]
-META_SCOPES = [s.strip() for s in os.getenv("META_SCOPES", ",".join(_DEFAULT_SCOPES)).split(",") if s.strip()]
+# Permissions asked for at consent time. Meta rejects the whole dialog with "Invalid Scopes" if
+# any one of them is not enabled for this app's use cases, so the list stays configuration
+# (META_SCOPES, comma separated) and is trimmed as products are added to the Meta app. The default
+# and the reader live in app/core/meta_scopes.py, which Log in with Facebook reads too - the two
+# dialogs drifted once and the login one locked every customer out.
+from app.core import meta_scopes as _meta_scopes
+_DEFAULT_SCOPES = list(_meta_scopes.DEFAULT_SCOPES)
+META_SCOPES = _meta_scopes.consent_scopes()
 
 def _state_mac(user_id: int) -> str:
     return hmac.new(settings.SECRET_KEY.encode(), f"{user_id}:meta".encode(), hashlib.sha256).hexdigest()

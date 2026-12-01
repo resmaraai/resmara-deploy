@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import ClassVar
 from pydantic_settings import BaseSettings
 from dotenv import load_dotenv
+from app.core.meta_scopes import consent_scopes as _meta_consent_scopes
 
 # Load this app's own .env first, whatever directory uvicorn was started from. The bare
 # load_dotenv() used to follow that with a search upward from the working directory, which on
@@ -129,7 +130,11 @@ class Settings(BaseSettings):
     # redirect URI that is not registered on the app. Scopes are the identity only - the Page,
     # Instagram and ad permissions are added here once Meta's App Review grants them.
     FB_LOGIN_REDIRECT_URI: str = os.getenv("FB_LOGIN_REDIRECT_URI") or PUBLIC_BASE_URL + "/api/auth/facebook/callback"
-    FB_LOGIN_SCOPES: str = os.getenv("FB_LOGIN_SCOPES", "public_profile,email")
+    # Log in with Facebook asks for the permissions Connect Meta asks for (app/core/meta_scopes.py).
+    # Facebook Login for Business refuses a dialog that asks only for identity scopes - "This app
+    # needs at least one supported permission" - which locked every sign-in out on 30 Nov 2026.
+    # Override only when the Meta app's use cases actually change, never to trim the dialog.
+    FB_LOGIN_SCOPES: str = os.getenv("FB_LOGIN_SCOPES", "") or ",".join(_meta_consent_scopes())
     TIKTOK_CLIENT_ID: str = os.getenv("TIKTOK_CLIENT_ID", "")
     TIKTOK_CLIENT_SECRET: str = os.getenv("TIKTOK_CLIENT_SECRET", "")
     GOOGLE_CLIENT_ID: str = os.getenv("GOOGLE_CLIENT_ID", "")
