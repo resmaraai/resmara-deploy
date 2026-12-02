@@ -434,6 +434,26 @@ function buildApprovedScope(){
  },5700);
 }
 
+// How long a real build takes, stage by stage, in seconds. Calibrated from the runs on this
+// machine: the design step alone is 7-14 minutes on a full gallery and everything before it is
+// minutes, not tens of minutes. Agreed 1 Dec: the agent is told roughly how long is left, as well
+// as which step it is on — "Step 4 of 8 · 90s" was accurate but told them nothing about the wait.
+const BUILD_STAGE_SECS={
+ 'photos tagged':30,'searching the listing sites':60,"building the home's file":40,
+ 'planning the calendar':75,'calendar drafted':30,'writing photo copy':180,
+ 'writing posts':150,'designing the posts':420
+};
+const BUILD_TOTAL_SECS=Object.keys(BUILD_STAGE_SECS).reduce((n,k)=>n+BUILD_STAGE_SECS[k],0);
+// The estimate is a countdown from the stage table, never a promise: it only ever shrinks, and a
+// build that runs past the table is "finishing up" rather than a negative number or a new number.
+function buildEta(elapsedSec){
+ const secs=Math.max(0,Number(elapsedSec)||0);
+ const left=BUILD_TOTAL_SECS-secs;
+ if(left<=30)return 'finishing up';
+ const mins=Math.round(left/60);
+ return 'about '+mins+' min left';
+}
+
 // Build the calendar from the real content engine (POST /api/boosts/{id}/build + GET .../posts).
 function photoPermissionChanged(){
  const box=document.querySelector('#photoPermission');
@@ -507,7 +527,7 @@ async function buildCampaignFromBackend(){
      const STAGE={'photos tagged':'Picking the best photos','searching the listing sites':'Searching Zillow, Realtor.com, Redfin and other sites',"building the home's file":"Building the home’s file",'planning the calendar':'Planning your 14 days','calendar drafted':'Writing 14 days of posts in your voice','writing photo copy':'Writing 14 days of posts in your voice','writing posts':'Writing 14 days of posts in your voice','designing the posts':'Designing your posts, the ad and your listing page'};
      const STEPS=['photos tagged','searching the listing sites',"building the home's file",'planning the calendar','calendar drafted','writing photo copy','writing posts','designing the posts'];
      const step=Math.max(1,STEPS.indexOf(st.stage)+1);
-     progress.textContent=`Step ${step} of ${STEPS.length} · ${STAGE[st.stage]||'Reading your listing'}… ${secs}s${st.posts_created?` · ${st.posts_created} posts drafted`:''}`;
+     progress.textContent=`Step ${step} of ${STEPS.length} · ${STAGE[st.stage]||'Reading your listing'}… ${buildEta(secs)}${st.posts_created?` · ${st.posts_created} posts drafted`:''}`;
      if(buildBar&&buildFill){
       const pct=st.status==='done'?100:Math.min(95,12+step*10);
       buildBar.setAttribute('aria-valuenow',String(pct));
