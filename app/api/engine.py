@@ -422,6 +422,69 @@ def get_plan(boost_id: int, current_user: User = Depends(get_current_user), db: 
     }
 
 
+@router.get("/boosts/{boost_id}/ad")
+def get_ad(boost_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The campaign's one Meta ad: its copy, its hook graphics and where it stands.
+
+    The review screen used to draw the ad only for the built-in sample campaigns, because
+    nothing in the API answered "what is this campaign's ad?". A real campaign therefore
+    showed fourteen posts and no ad at all - which read as the ad never being made, even
+    when all six hook graphics were sitting in the store. This is that missing answer.
+    """
+    from app.db.session import Ad
+    boost = _owned_boost(boost_id, current_user, db)
+    locked = is_locked(boost, current_user, db)
+    plan = boost.plan if isinstance(boost.plan, dict) else {}
+    plan_ad = plan.get("ad") if isinstance(plan.get("ad"), dict) else {}
+    row = db.query(Ad).filter(Ad.boost_id == boost.id).first()
+
+    hooks_out, images = [], []
+    for hook in (plan_ad.get("hooks") or []):
+        if not isinstance(hook, dict):
+            continue
+        imgs = hook.get("images") if isinstance(hook.get("images"), dict) else {}
+        for shape in ("4:5", "9:16"):
+            url = imgs.get(shape)
+            if url and url not in images:
+                images.append(url)
+        hooks_out.append({
+            "hook": hook.get("hook") or "",
+            "primary_text": hook.get("primaryText") or "",
+            "headline": hook.get("headline") or "",
+            "image_45": imgs.get("4:5") or "",
+            "image_916": imgs.get("9:16") or "",
+        })
+
+    is_video = (row is not None and row.kind == "video") or plan_ad.get("adType") == "video"
+    fmt = (getattr(row, "format", None) or ("video" if is_video and boost.video_url else "carousel"))
+    out = {
+        "boost_id": boost.id,
+        "address": boost.address,
+        "kind": "video" if is_video else "photo",
+        "format": fmt,
+        "status": getattr(row, "status", None) or "draft",
+        "primary_text": (getattr(row, "primary_text", None) or plan_ad.get("primaryText") or ""),
+        "headline": (getattr(row, "headline", None) or plan_ad.get("headline") or ""),
+        "description": (getattr(row, "description", None) or plan_ad.get("description") or ""),
+        "cta_button": (getattr(row, "cta_button", None) or plan_ad.get("ctaButton") or "Learn more"),
+        "placements": plan_ad.get("placements")
+        or "Facebook and Instagram feeds, Marketplace, Stories and Reels",
+        "hours": plan_ad.get("hours") or "6 AM to 11 PM",
+        "budget_usd": boost.ad_budget_usd,
+        "days": boost.campaign_days or 14,
+        "images": [] if locked else images,
+        "hooks": [] if locked else hooks_out,
+        "card_count": len(getattr(row, "card_post_ids", None) or []),
+        "video_url": boost.video_url or "",
+        "locked": locked,
+    }
+    if not locked and not images and not boost.video_url:
+        out["note"] = ("No ad graphic was built for this campaign. The ad is drawn from the "
+                       "campaign's own posts at launch, so launch it from the calendar once "
+                       "the posts are approved.")
+    return out
+
+
 @router.get("/boosts/{boost_id}/posts")
 def list_posts(boost_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """The campaign's posts with the engine's scheduling and publishing state.

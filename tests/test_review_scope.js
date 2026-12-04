@@ -182,6 +182,31 @@ ok('the permission box is focused for the agent', box.focused === true);
 ok('the toast names the tick that is missing', toasts.some(t => /I have permission to use these photos/.test(t)), toasts.join(' | '));
 ok('no build request is sent without permission', sandbox.rmCalled === 0);
 
+// ---- 6. a real campaign shows its ad (the review screen used to hide it) ------
+// The 1 Dec meeting's "no digital ad was built at all": the ad existed on the server and the
+// review screen never drew it, because only the built-in sample campaigns had one.
+sandbox.state.campaigns = [{ address: '892 Coggins Street', boostId: 6 }];
+sandbox.state.reviews = { 'review-boost-6': { v: 5, items: [{ id: 1, day: 1, kind: 'Photo post', image: '/uploads/post-01.png' }] } };
+sandbox.ReviewStudio.active = 0;
+sandbox.RM = { ad: async () => ({
+  boost_id: 6, kind: 'photo', format: 'carousel', primary_text: 'Start at the front approach.',
+  headline: 'Come see Coggins Street', cta_button: 'Learn more', hours: '6 AM to 11 PM',
+  images: ['/uploads/post-00-a45.png', '/uploads/post-00-a916.png', '/uploads/post-00-b45.png'],
+  hooks: [{ hook: 'Have you seen a pool like this?', image_45: '/uploads/post-00-a45.png' },
+          { hook: 'The driveway is the first clue', image_45: '/uploads/post-00-b45.png' }],
+}) };
+const adReview = sandbox.state.reviews['review-boost-6'];
+await sandbox.hydrateReviewAd(adReview);
+ok('the campaign now carries its ad', adReview.items.some(i => i.kind === 'Meta ad'));
+const adItem = adReview.items.find(i => i.kind === 'Meta ad') || {};
+ok('the ad is first on the calendar, the way the sample campaigns draw it', adReview.items[0].kind === 'Meta ad');
+ok('the ad carries its hook graphics', (adItem.images || []).length === 3, String((adItem.images || []).length));
+ok('the ad opens with its own copy', adItem.caption === 'Start at the front approach.', String(adItem.caption));
+ok('the ad says when it runs', adItem.hours === '6 AM to 11 PM', String(adItem.hours));
+const adReview2 = { v: 5, items: [{ kind: 'Meta ad' }] };
+await sandbox.hydrateReviewAd(adReview2);
+ok('an ad is never added twice', adReview2.items.length === 1);
+
 // ---- report -----------------------------------------------------------------
 console.log('\n' + (failures ? 'FAILED ' + failures + ' of ' + checks : 'ALL LAUNCH-DETAILS CHECKS PASSED (' + checks + ')'));
 process.exit(failures ? 1 : 0);
