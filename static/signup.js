@@ -80,8 +80,10 @@
     dashboard('campaigns');
   };
 
-  // The live checklist (Part C, section 4): each line ticks as Meta's answer comes back, while the
-  // brand engine works in the background. Then the finish pop-up.
+  // The live checklist (Part C, section 4): each line ticks as Meta's answer comes back. The brand
+  // engine runs from the sign-in from here on, in the background: the app opens straight away and
+  // the finish pop-up arrives when the kit is done, instead of this screen holding them for the
+  // build (it used to wait up to 90 s on "Building your brand kit").
   function checklist(st) {
     st = st || {};
     const page = st.page, ig = st.instagram, ad = st.ad_account;
@@ -90,7 +92,7 @@
       ['Finding your Facebook Page', page ? 'Facebook Page: ' + page.name : has('several_pages') ? 'Found ' + (st.pages || []).length + ' Pages' : 'No business Page yet', !!page || has('several_pages')],
       ['Checking your Instagram', ig ? 'Instagram: @' + ig.username : 'No business Instagram yet', !!ig],
       ['Checking your ad account', ad ? 'Ad account: ' + ad.name : 'No ad account yet', !!ad],
-      ['Building your brand kit', 'Your brand kit is ready', true]
+      ['Building your brand kit', 'Still building in the background', false]
     ];
     show(`<span class="robot-avatar ob-bot-lg" aria-hidden="true"></span><span class="eyebrow">SETTING UP YOUR ACCOUNT</span><h2>Hi ${esc(first())}. Give me a moment.</h2><p>I’m looking at your Facebook, Instagram and ad account, and building your brand while I’m at it.</p><ul class="link-checks" id="su-checks">${lines.map((l, i) => `<li data-i="${i}">${esc(l[0])}…</li>`).join('')}</ul>`);
     lock(true);
@@ -98,27 +100,78 @@
     let i = 0;
     const next = () => {
       if (i < 4) { mark(i++); return setTimeout(next, 650); }
-      waitForBrand().then(() => { mark(4); setTimeout(afterChecklist, 700); });
+      mark(4);                                  // the kit is building, not ready: say so and move on
+      setTimeout(settleIn, 700);
     };
     setTimeout(next, 500);
   }
-  async function waitForBrand() {
-    const until = Date.now() + 90000;
-    while (Date.now() < until) {
-      try {
-        const b = await get('/api/auth/me/brand/build');
-        S.brand = b.brand || {};
-        const status = (b.build || {}).status;
-        if (status === 'done' || status === 'failed' || status === 'not_started') return S.brand;
-      } catch (e) { return S.brand || {}; }
-      await new Promise(r => setTimeout(r, 2500));
-    }
-    return S.brand || {};
-  }
-  function afterChecklist() {
+
+  // Out of the setup screens and into the app. The kit finishes behind it and the pop-up below
+  // says when it's ready. A Page problem still asks first: that is a choice, not a wait.
+  function settleIn() {
     if (has('page_taken')) return pageTaken(true);
     if (has('several_pages')) return pagePicker(true);
-    finishPopup();
+    if (modal.open) { lock(false); modal.close(); }
+    dashboard('campaigns');
+    brandWatch();
+  }
+  window.settleIn = settleIn;
+
+  // ------------------------------------------------------------------ the brand kit, behind the app
+  // The server queues the build when they sign in with Facebook (app/api/facebook_login.py) and it
+  // takes a while: the website and Page are read, the socials are looked at, then a model writes the
+  // voice. Poll it and let them use the app; never hold the page open for it.
+  const BRAND_SEEN = 'rmBrandReadySeen';
+  const seenBuild = () => { try { return window.localStorage.getItem(BRAND_SEEN) || ''; } catch (e) { return ''; } };
+  const markBuildSeen = key => { try { window.localStorage.setItem(BRAND_SEEN, String(key)); } catch (e) { /* private mode */ } };
+
+  function brandWatch() {
+    if (S.watching) return;                     // one watcher, never two
+    S.watching = true;
+    let left = 150;                             // 150 × 4 s = 10 minutes, then stop quietly
+    let said = false, restarted = false;
+    const stop = () => { S.watching = false; };
+    function again() {
+      if (--left <= 0) { stop(); return toast('Still building your brand kit. It’ll be on My Brand when it’s done.'); }
+      setTimeout(tick, 4000);
+    }
+    async function tick() {
+      let r = null;
+      try { r = await get('/api/auth/me/brand/build'); } catch (e) { return again(); }
+      const b = (r && r.brand) || {};
+      if (b && Object.keys(b).length) { S.brand = b; state.brand = { ...(state.brand || {}), ...b }; persist(); }
+      const bd = (r && r.build) || b.build || {};
+      const status = bd.status;
+      if (status === 'done' || status === 'failed') {
+        stop();
+        if (status === 'failed') return toast('We couldn’t finish your brand kit. You can try again on My Brand.');
+        const key = String(bd.finished || 'done');
+        if (seenBuild() === key) return;        // already announced for this build
+        markBuildSeen(key);
+        return brandReady();
+      }
+      if (status === 'not_started' && !restarted && state.firstRun && !state.tourDone) {
+        // Signing in with Facebook is supposed to queue the build; if it didn't, queue it now.
+        restarted = true;
+        post('/api/auth/me/brand/research', {}).catch(() => {});
+        return again();
+      }
+      if (status === 'running' && !said) {
+        said = true;
+        toast('Building your brand kit in the background. I’ll tell you when it’s ready.');
+      }
+      again();
+    }
+    tick();
+  }
+  S.brandWatch = brandWatch;
+
+  // The little pop-up when the kit lands. If something else is open, wait for it to be closed.
+  function brandReady(tries) {
+    tries = tries || 0;
+    if (modal.open && tries < 8) return setTimeout(() => brandReady(tries + 1), 1500);
+    if (modal.open) return toast('Your brand kit is ready. Open My Brand to see it.');
+    finishPopup(true);
   }
 
   // ------------------------------------------------------------------ the Page picker
@@ -135,7 +188,7 @@
     try {
       const r = await post('/api/onboarding/meta-page', { page_id: id });
       S.status = r; if (typeof applyMetaChecks === 'function') applyMetaChecks(r); persist();
-      if (fromSignup) return finishPopup();
+      if (fromSignup) return settleIn();
       lock(false); modal.close(); dashboard('accounts'); toast('Saved. Resmara posts to ' + ((r.page && r.page.name) || 'that Page') + ' now.');
     } catch (e) {
       const d = (e && e.detail) || {};
@@ -147,13 +200,15 @@
   window.pageTaken = function (fromSignup) {
     show(`<span class="eyebrow">YOUR FACEBOOK PAGE</span><h2>This Page is already connected to another Resmara account.</h2><p>If that account is yours, log in with the Facebook you used for it. If not, contact us and we’ll sort it out.</p>
       <div class="modal-actions"><button type="button" class="${NAVY}" onclick="lock0();dashboard('support')">Contact us</button><div class="ig-switch-go">${(S.status && (S.status.pages || []).length > 1) ? `<button type="button" class="${NAVY}" onclick="pagePicker(${fromSignup ? 'true' : 'false'})">Choose another Page</button>` : ''}<button class="campaign-primary" onclick="lock0();RM.logout&&RM.logout();state.clientSignedIn=false;persist();clientAccess()">Log in with a different Facebook</button></div></div>
-      ${fromSignup ? `<p class="fine ob-skip"><a href="#" onclick="finishPopup();return false">Carry on without a Page for now</a></p>` : ''}`);
+      ${fromSignup ? `<p class="fine ob-skip"><a href="#" onclick="settleIn();return false">Carry on without a Page for now</a></p>` : ''}`);
     lock(!!fromSignup);
   };
   window.lock0 = () => { lock(false); if (modal.open) modal.close(); };
 
   // ------------------------------------------------------------------ 2. the finish pop-up
-  window.finishPopup = function () {
+  // Shown twice in a sign-up: straight after the checklist when the kit was already done, and later
+  // as the little pop-up when the background build lands (`late`), with the app already open.
+  window.finishPopup = function (late) {
     const st = S.status || {}, b = S.brand || state.brand || {}, s = setupState();
     const fonts = b.fonts || ['Playfair Display', 'Jost'];
     (fonts || []).forEach(f => typeof loadGoogleFont === 'function' && loadGoogleFont(f));
@@ -162,14 +217,14 @@
     const logo = b.logoUrl ? `<img class="fl-logo" src="${esc(b.logoUrl)}" alt="">` : `<span class="fl-logo" style="font-family:'${esc(fonts[0])}',serif">${esc((name || 'R')[0])}</span>`;
     const voc = String(b.voiceOfClient || '').split(/(?<=[.!?])\s+/).slice(0, 2).join(' ');
     const row = (label, ok, okText, noText) => `<div class="fl-row"><span>${label}</span><span class="af-st ${ok ? 'ok' : 'info'}">${ok ? '✓ ' + okText : noText}</span></div>`;
-    show(`<span class="robot-avatar ob-bot-lg" aria-hidden="true"></span><h2>You’re all set up, ${esc(first())}.</h2><p>Here’s your brand and your Facebook. Let me show you around. It takes about a minute.</p>
+    show(`<span class="robot-avatar ob-bot-lg" aria-hidden="true"></span><h2>${late ? `Your brand kit is ready, ${esc(first())}.` : `You’re all set up, ${esc(first())}.`}</h2><p>${late ? 'It’s on My Brand with your Facebook. Let me show you around — it takes about a minute.' : 'Here’s your brand and your Facebook. Let me show you around. It takes about a minute.'}</p>
       <div class="fl-card"><h3><span class="fl-tick">✓</span>Your brand</h3><div class="fl-kit">${logo}<div><div class="fl-name" style="font-family:'${esc(fonts[0])}',serif">${esc(name)}</div><small style="font-family:'${esc(fonts[1])}',sans-serif">${esc(fonts[0])} · ${esc(fonts[1])}${b.company ? ' · ' + esc(b.company) : ''}</small>${sw ? `<div class="fl-sw">${sw}</div>` : ''}</div></div>
         <p class="fl-sub">${b.license ? 'License #' + esc(b.license) : 'License number not found yet'}</p>${voc ? `<p class="fl-voice">“${esc(voc)}”</p>` : ''}</div>
       <div class="fl-card"><h3><span class="fl-tick">✓</span>Your Facebook</h3>
         ${row('Facebook Page', s.pageOk, st.page ? 'Connected' : 'Connected', 'Not set up yet')}
         ${row('Instagram', s.igOk, 'Connected', 'Not set up yet')}
         ${row('Ad account', s.adOk, 'Ready', has('ad_no_payment') ? 'No card on it' : 'Not set up yet')}</div>
-      <div class="modal-actions"><span></span><button class="campaign-primary" onclick="lock0();startTour()">Show me around</button></div>`);
+      <div class="modal-actions">${late ? `<button type="button" class="${NAVY}" onclick="lock0();dashboard('brand')">Review my brand</button>` : '<span></span>'}<button class="campaign-primary" onclick="lock0();startTour()">Show me around</button></div>`);
     lock(true);
   };
 

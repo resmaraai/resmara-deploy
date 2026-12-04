@@ -24,7 +24,7 @@ If the app and this doc disagree, one of them is wrong. Flag it rather than gues
 | 1 | Sign up | Clicks **Client Login**, then **Create an account**. Enters first name, last name, email and password. | Confirm-email screen |
 | 2 | Confirm email | Clicks the link in the email, then signs in. | Accounts page, with Step 1 open on top |
 | 3 | Step 1: Connect Meta | Logs in with Facebook. Resmara checks 4 things (section 3). | Green light, or "connected, with limits", or "You're in, with one thing to fix" (no Page), or the no-Facebook stop |
-| 4 | Step 2: Your brand | Nothing. Resmara builds the brand kit on its own. | "Your brand kit is ready", with **Next** |
+| 4 | Step 2: Your brand | Nothing. Resmara builds the brand kit on its own, in the background. | My campaigns, straight away. The kit-ready pop-up appears when the build finishes. |
 | 5 | Step 3: Quick tour | Clicks through 7 tips, or **Skip the tour**. | My campaigns, with the **+ Campaign** button pulsing |
 | 6 | First campaign | Clicks **+ Campaign** and pastes the listing link. Resmara checks the link. | Campaign page (draft) |
 | 7 | Build and pay | Clicks **Build my campaign**. Adds a card first if there isn't one ($49). | Campaign calendar to review |
@@ -178,8 +178,13 @@ are Dan's.
 
 - **Step 2, Your brand.**
   - Resmara reads the Facebook Page, Instagram posts and website, then builds the brand kit.
-  - The agent answers nothing.
-  - Buttons: **Review my brand** (goes to My Brand) or **Next**.
+  - The agent answers nothing, and nothing waits for the build: after the four Meta checks tick,
+    the app opens on My campaigns while the kit is still being built. A toast says it is working
+    in the background.
+  - When the build finishes, a small pop-up says **"Your brand kit is ready"**, shows the kit, and
+    offers **Review my brand** or **Show me around** (which starts the tour at Step 3). The tour
+    entry is that pop-up, so it only appears once per build.
+  - If it fails, a toast says so and **Research again** on My Brand is the retry.
 - **Step 3, Quick tour.** First login only. It's stored on the account, so a new browser doesn't
   replay it. The tips, in order:
   1. + Campaign

@@ -121,6 +121,48 @@ const KIT = { agent: 'Jamie Carter', company: "Shasta Sotheby's International Re
   html = u.shown[u.shown.length - 1];
   ok('names the waiting campaign, with Unlock and Replace it', html.includes('Unlock 905 Laurel Bend first.') && html.includes('Replace it') && html.includes('>Unlock<'));
 
+  // The kit no longer holds the sign-up open: the app opens, the build finishes behind it, and a
+  // pop-up says when it's ready. Driven through the real metaGateOnLogin -> checklist -> settleIn.
+  console.log('The brand kit builds behind the app');
+  {
+    const sb = sandbox(PERSONAL, { build: { status: 'running' } });
+    let polls = 0;
+    const states = [
+      { build: { status: 'running' }, brand: { build: { status: 'running' } } },
+      { build: { status: 'running' }, brand: { build: { status: 'running' } } },
+      { build: { status: 'done', finished: 't1' }, brand: KIT, missing: ['license'] },
+    ];
+    const at = () => states[Math.min(polls, states.length - 1)];
+    sb.ctx.RM.request = p => {
+      sb.calls.push('GET ' + p);
+      if (p === '/api/auth/me/brand/build') { const r = at(); polls++; return Promise.resolve(r); }
+      if (p.indexOf('/api/onboarding/meta-audit') === 0) return Promise.resolve(PERSONAL);
+      return Promise.resolve({});
+    };
+    const landed = [];
+    sb.ctx.dashboard = v => { landed.push({ view: v, polls, status: at().build.status }); sb.calls.push('dashboard:' + v); };
+    await sb.ctx.metaGateOnLogin();
+    ok('the app opens before the build is asked about', landed.length > 0 && landed[0].view === 'campaigns' && landed[0].polls === 0, JSON.stringify(landed[0]));
+    ok('nothing blocks on the build: the checklist screen is not left open', sb.ctx.modal.open === false);
+    await flush();
+    ok('it says the kit is building while they use the app', sb.toasts.some(t => /Building your brand kit in the background/.test(t)), sb.toasts.join(' | '));
+    html = sb.shown[sb.shown.length - 1] || '';
+    ok('the build finishing is its own pop-up', /Your brand kit is ready, Jamie\./.test(html));
+    ok('  ...with the kit and Review my brand', html.includes('Playfair Display · Jost') && html.includes('Review my brand') && html.includes('Show me around'));
+    const settled = polls;
+    await flush();
+    ok('polling stops once the kit is announced', polls === settled, 'polls ' + polls + ' → ' + settled);
+  }
+
+  {
+    const sb = sandbox(PERSONAL, KIT);          // already built when they land
+    await sb.ctx.metaGateOnLogin();
+    await flush();
+    html = sb.shown[sb.shown.length - 1] || '';
+    ok('a kit that was already done still gets the pop-up', /Your brand kit is ready, Jamie\./.test(html));
+    ok('  ...and no "building" toast', !sb.toasts.some(t => /Building your brand kit in the background/.test(t)));
+  }
+
   console.log(`\n${checks} checks, ${failures} failed.`);
   if (failures) process.exit(1);
   console.log('ALL SIGNUP FLOW CHECKS PASSED');
