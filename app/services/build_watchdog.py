@@ -37,15 +37,19 @@ def _latest_lifecycle(db, boost_id: int):
             .first())
 
 
-def adopt_orphaned_builds(process_started_at: float | None = None) -> list[int]:
+async def adopt_orphaned_builds(process_started_at: float | None = None) -> list[int]:
     """Mark every build a previous process left running. Returns the boost ids adopted.
 
     `process_started_at` is when this process came up (epoch seconds). A build whose newest event
     is older than that belonged to a process that no longer exists: this one never started it, so
     nothing is going to finish it. A build started after it is this process's own and is left
     alone.
+
+    Async because the failure path refunds a paid build, and that refund is awaited: called from
+    the startup hook we are already inside the event loop, where `asyncio.run` refuses to run and
+    the money would never come back.
     """
-    from app.api.engine import _mark_interrupted  # late: the API owns the failure vocabulary
+    from app.api.engine import _mark_interrupted_async  # late: the API owns the failure vocabulary
 
     started = process_started_at if process_started_at is not None else time.time()
     db = SessionLocal()
@@ -74,7 +78,7 @@ def adopt_orphaned_builds(process_started_at: float | None = None) -> list[int]:
             boost = db.query(Boost).filter(Boost.id == boost_id).first()
             if boost is None:
                 continue
-            _mark_interrupted(db, boost, ORPHAN_REASON)
+            await _mark_interrupted_async(db, boost, ORPHAN_REASON)
             adopted.append(boost_id)
     finally:
         db.close()
