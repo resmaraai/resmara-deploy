@@ -271,7 +271,7 @@
   function resumeTour() { const i = S.tourResume; S.tourResume = null; if (i != null && state.firstRun && !state.tourDone) workspaceTour(Math.min(i + 1, TOUR.length - 1)); }
   // An orange mark on the menu item that needs something (Accounts, My Brand).
   function paintMenuMarks() {
-    const need = { accounts: planKeys().length > 0, brand: ((S.brand || state.brand || {}).missing || []).includes('license') };
+    const need = { accounts: planKeys().length > 0, brand: !!((S.brand || state.brand || {}).missing || []).length };
     document.querySelectorAll('.side-nav button').forEach(btn => {
       const m = (btn.getAttribute('onclick') || '').match(/dashboard\('(\w+)'\)/); if (!m) return;
       const dot = btn.querySelector('.af-dot');
@@ -562,12 +562,18 @@
   // The five required facts, asked for in one place: + Campaign, and the server's 409 when a
   // build was started from a page that had not caught up. Saving continues whatever was waiting.
   window.brandMissingBox = function (missing, after) {
-    const label = { agent: 'Name', email: 'Email address', phone: 'Phone number', license: 'License number', brokerage: 'Brokerage' };
-    const ph = { agent: 'The name you market under', email: 'you@yourbrokerage.com', phone: 'e.g. 530-555-0101', license: 'e.g. DRE #02123456', brokerage: 'Your local office, e.g. Shasta Sotheby’s International Realty' };
-    const names = missing.map(m => (label[m] || m).toLowerCase());
+    const label = { agent: 'Name', email: 'Email address', phone: 'Phone number', license: 'License number', brokerage: 'Brokerage', instagram: 'Instagram' };
+    const ph = { agent: 'The name you market under', email: 'you@yourbrokerage.com', phone: 'e.g. 530-555-0101', license: 'e.g. DRE #02123456', brokerage: 'Your local office, e.g. Shasta Sotheby’s International Realty', instagram: '@yourname or instagram.com/yourname' };
+    // Proper nouns stay capitalised: "Your Instagram is missing", never "your instagram".
+    const say = { agent: 'name', email: 'email address', phone: 'phone number', license: 'license number', brokerage: 'brokerage', instagram: 'Instagram' };
+    const names = missing.map(m => say[m] || m);
     const head = missing.length === 1 ? `Your ${names[0]} is missing.` : `Your ${names.slice(0, -1).join(', ')} and ${names.slice(-1)} are missing.`;
+    const onlyIg = missing.length === 1 && missing[0] === 'instagram';
+    const why = onlyIg
+      ? 'A campaign posts to Instagram, so it needs your account before one can run. Add it once and it’s saved on My Brand, so you’re never asked again.'
+      : `${missing.length === 1 ? 'It has' : 'They have'} to go on every post, so a campaign can’t run until ${missing.length === 1 ? 'it’s' : 'they’re'} in. Add ${missing.length === 1 ? 'it' : 'them'} once and ${missing.length === 1 ? 'it’s' : 'they’re'} saved on My Brand, so you’re never asked again.`;
     S.missingAfter = after || null;
-    show(`<span class="eyebrow">YOUR BRAND KIT</span><h2>${esc(head)}</h2><p>${missing.length === 1 ? 'It has' : 'They have'} to go on every post, so a campaign can’t run until ${missing.length === 1 ? 'it’s' : 'they’re'} in. Add ${missing.length === 1 ? 'it' : 'them'} once and ${missing.length === 1 ? 'it’s' : 'they’re'} saved on My Brand, so you’re never asked again.</p>
+    show(`<span class="eyebrow">YOUR BRAND KIT</span><h2>${esc(head)}</h2><p>${why}</p>
       <form onsubmit="event.preventDefault();missingSave(this)">${missing.map(m => `<label class="field">${label[m] || m}<input name="${m}" required maxlength="120" placeholder="${esc(ph[m] || '')}"></label>`).join('')}<p class="fine" role="status"></p>
       <div class="modal-actions"><button type="button" class="${NAVY}" onclick="modal.close()">Cancel</button><button class="campaign-primary">Save and continue</button></div></form>`);
     paintMenuMarks();
@@ -575,6 +581,7 @@
   window.missingSave = async function (form) {
     const b = { ...(S.brand || {}) };
     ['agent', 'email', 'phone', 'license', 'brokerage'].forEach(k => { if (form.elements[k]) b[k] = form.elements[k].value.trim(); });
+    if (form.elements.instagram) { const v = form.elements.instagram.value.trim(); const m = v.match(/instagram\.com\/([A-Za-z0-9._]+)/i); b.instagram = m ? m[1] : v.replace(/^@+/, ''); if (b.instagram) b.brandLink = 'https://www.instagram.com/' + b.instagram; }
     if (b.brokerage) { b.company = b.brokerage; state.company = b.brokerage; }
     if (b.agent) state.name = b.agent;
     try {

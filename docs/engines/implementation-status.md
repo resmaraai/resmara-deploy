@@ -79,7 +79,7 @@ this machine (a credential, an approval, or a purchase).
 | Each fact marked confirmed / found once / not found | **Built 25 Nov** (`fact_confidence`; shown next to each source) |
 | Runs again automatically when a business Page or Instagram is connected after sign-up | **Built 25 Nov** |
 | Look is always "Match my brand" (no Modern / Classic / Rustic pickers) | **Built** - the brain dropped the pickers |
-| Five required facts (name, email, phone, license, brokerage) vs optional ones the agent can decline (website, Instagram, broker licence), marked on My Brand, refused empty on save and on the build | **Built 4 Dec** (`REQUIRED_FACTS`, `missing_post_facts`, `_missing_brand_facts`, `tests/test_brand_required_facts.py`) |
+| Six required facts (name, email, phone, license, brokerage, Instagram) vs optional ones the agent can decline (website, broker licence), marked on My Brand, refused empty on save and on the build | **Built 4 Dec** (`REQUIRED_FACTS`, `missing_post_facts`, `_missing_brand_facts`, `tests/test_brand_required_facts.py`) |
 | My Brand is held blurred, with one line saying why, until a running build lands - then it fills in | **Built 4 Dec** (`brandBuildWatch` / `brandBuilding` in `static/homepage.js`) |
 
 ---
