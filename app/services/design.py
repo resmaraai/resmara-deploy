@@ -404,72 +404,90 @@ async def design_posts(plan_posts: list[dict], boost, brand: dict | None,
         return out
 
     model_name = model()
+    # A campaign is fourteen independent image calls. One at a time took 17 minutes for a
+    # 14-post build (1 Dec meeting), so posts are drawn three at a time - the rate-limit-safe
+    # number Adam and Dan agreed on - and the results keep the plan's order whatever order
+    # the calls finish in. RESMARA_DESIGN_CONCURRENCY overrides it (1 = the old, serial run).
+    try:
+        concurrency = max(1, min(6, int(os.getenv("RESMARA_DESIGN_CONCURRENCY", "3"))))
+    except (TypeError, ValueError):
+        concurrency = 3
+    gate = asyncio.Semaphore(concurrency)
     sources: list[bytes] = []
-    for index, post in enumerate(plan_posts):
-        raw_mime = photo_for(post)
-        if not raw_mime or not raw_mime[0]:
-            named = str((post or {}).get("photo_file") or "").strip() if isinstance(post, dict) else ""
-            out["skipped"].append({"index": index,
-                                   "reason": f"no photo for this post ({named})" if named
-                                   else "no photo for this post"})
-            continue
-        raw, mime = raw_mime
-        sources.append(hashlib.sha1(raw).digest())
-        photo = _to_png(raw)
-        brief = brief_for(post, boost, brand)
-        expected = str(post.get("overlay") or post.get("headline") or "").strip()
-        files = _photo_files(photo, mime, logo, logo_mime, headshot)
-        # Their own 👍 posts as references (Engine 4, 9): two per post, rotating through the pool.
-        refs = [r for r in (references or []) if r]
-        if refs:
-            picks = [refs[(index * 2 + k) % len(refs)] for k in range(min(2, len(refs)))]
-            for k, ref in enumerate(dict.fromkeys(picks)):
-                files.append(("image[]", (f"reference-{k + 1}.png", ref, "image/png")))
-            post = {**post, "references": len(set(picks))}
+
+    async def one(index: int, post) -> None:
+        """Draw one post. Shared state is only appended to, so no lock is needed."""
+        async with gate:
+            raw_mime = photo_for(post)
+            if not raw_mime or not raw_mime[0]:
+                named = str((post or {}).get("photo_file") or "").strip() if isinstance(post, dict) else ""
+                out["skipped"].append({"index": index,
+                                       "reason": f"no photo for this post ({named})" if named
+                                       else "no photo for this post"})
+                return
+            raw, mime = raw_mime
+            sources.append(hashlib.sha1(raw).digest())
+            photo = _to_png(raw)
             brief = brief_for(post, boost, brand)
+            expected = str(post.get("overlay") or post.get("headline") or "").strip()
+            files = _photo_files(photo, mime, logo, logo_mime, headshot)
+            # Their own 👍 posts as references (Engine 4, 9): two per post, rotating through the pool.
+            refs = [r for r in (references or []) if r]
+            if refs:
+                picks = [refs[(index * 2 + k) % len(refs)] for k in range(min(2, len(refs)))]
+                for k, ref in enumerate(dict.fromkeys(picks)):
+                    files.append(("image[]", (f"reference-{k + 1}.png", ref, "image/png")))
+                post = {**post, "references": len(set(picks))}
+                brief = brief_for(post, boost, brand)
 
-        made = None
-        last_error = ""
-        for attempt in range(2):
-            try:
-                out["calls"] += 1
-                made = await _edit(files, brief, model_name=model_name)
-            except DesignError as exc:
-                last_error = str(exc)[:300]
-                # A refusal on the content policy will refuse again; only retry transport/5xx.
-                if str(exc).startswith("HTTP 4") and "429" not in str(exc)[:12]:
-                    break
-                await asyncio.sleep(2)
-                continue
-            if not checker or not expected:
-                break
-            verdict = await check_design(made, expected)
-            out["checked"] += 1
-            if verdict.get("ok") is not False:
-                break
-            # Try once more with the checker's complaint appended - a misspelling is usually fixed
-            # by naming it, and a second wrong answer keeps the photo instead.
-            problem = verdict.get("problem") or "the text did not match"
-            brief = brief + (f"\n\nThe previous attempt had this problem, fix it: {problem}. "
-                             f'The only text allowed on the image is "{expected}".')
-            out["regenerated"] += 1
             made = None
+            last_error = ""
+            for attempt in range(2):
+                try:
+                    out["calls"] += 1
+                    made = await _edit(files, brief, model_name=model_name)
+                except DesignError as exc:
+                    last_error = str(exc)[:300]
+                    # A refusal on the content policy will refuse again; only retry transport/5xx.
+                    if str(exc).startswith("HTTP 4") and "429" not in str(exc)[:12]:
+                        break
+                    await asyncio.sleep(2)
+                    continue
+                if not checker or not expected:
+                    break
+                verdict = await check_design(made, expected)
+                out["checked"] += 1
+                if verdict.get("ok") is not False:
+                    break
+                # Try once more with the checker's complaint appended - a misspelling is usually fixed
+                # by naming it, and a second wrong answer keeps the photo instead.
+                problem = verdict.get("problem") or "the text did not match"
+                brief = brief + (f"\n\nThe previous attempt had this problem, fix it: {problem}. "
+                                 f'The only text allowed on the image is "{expected}".')
+                out["regenerated"] += 1
+                made = None
 
-        if not made:
-            # Retried once already: now the fallback design, flagged "Needs a look". Never a plain photo.
-            out["fallbacks"] += 1
-            colors = (brand or {}).get("colors") or [p[1] for p in ((brand or {}).get("palette") or []) if len(p) > 1]
-            fb = fallback_design(photo, expected, str(post.get("details") or ""), colors)
-            if fb:
-                out["notes"].append(f"post {index + 1} used the fallback design and is flagged Needs a look: "
-                                    f"{last_error or 'the checks rejected it twice'}")
-                out["designed"].append({"index": index, "bytes": fb, "mime": "image/png", "note": "fallback",
-                                        "needs_look": True})
-            else:
-                out["skipped"].append({"index": index, "reason": last_error or "rejected twice"})
-            continue
-        out["designed"].append({"index": index, "bytes": made, "mime": "image/png",
-                                "note": "designed"})
+            if not made:
+                # Retried once already: now the fallback design, flagged "Needs a look". Never a plain photo.
+                out["fallbacks"] += 1
+                colors = (brand or {}).get("colors") or [p[1] for p in ((brand or {}).get("palette") or []) if len(p) > 1]
+                fb = fallback_design(photo, expected, str(post.get("details") or ""), colors)
+                if fb:
+                    out["notes"].append(f"post {index + 1} used the fallback design and is flagged Needs a look: "
+                                        f"{last_error or 'the checks rejected it twice'}")
+                    out["designed"].append({"index": index, "bytes": fb, "mime": "image/png", "note": "fallback",
+                                            "needs_look": True})
+                else:
+                    out["skipped"].append({"index": index, "reason": last_error or "rejected twice"})
+                return
+            out["designed"].append({"index": index, "bytes": made, "mime": "image/png",
+                                    "note": "designed"})
+
+    await asyncio.gather(*[one(i, post) for i, post in enumerate(plan_posts)])
+    # The calendar shows the plan's order, not the order the calls happened to finish in.
+    out["designed"].sort(key=lambda d: d.get("index", 0))
+    out["skipped"].sort(key=lambda d: d.get("index", 0))
+
     # A calendar built from one photograph looks like a mistake to the agent who asked for
     # fourteen different rooms, so say it out loud even when the gallery really is that small.
     reused = len(sources) - len(set(sources))

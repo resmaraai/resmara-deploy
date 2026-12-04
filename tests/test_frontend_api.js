@@ -163,6 +163,7 @@ async function one(name, run, expect) {
     { method: 'POST', path: '/api/boosts/7/build', contentType: 'application/json', jsonBody: { force: false, photo_permission: false } });
   await one('RM.plan', () => RM.plan(7), { method: 'GET', path: '/api/boosts/7/plan' });
   await one('RM.posts', () => RM.posts(7), { method: 'GET', path: '/api/boosts/7/posts' });
+  await one('RM.ad', () => RM.ad(7), { method: 'GET', path: '/api/boosts/7/ad' });
   await one('RM.approvePost', () => RM.approvePost(42), { method: 'PATCH', path: '/api/posts/42/approve' });
   await one('RM.approveAll', () => RM.approveAll(7), { method: 'POST', path: '/api/boosts/7/approve' });
 

@@ -494,6 +494,12 @@
     return request('/api/boosts/' + segment(boostId) + '/posts');
   }
 
+  // The campaign's one Meta ad. The review screen reads this so a real campaign shows its
+  // ad (the three hook graphics and the copy) instead of only the demo campaigns having one.
+  function ad(boostId) {
+    return request('/api/boosts/' + segment(boostId) + '/ad');
+  }
+
   function approvePost(postId) {
     return request('/api/posts/' + segment(postId) + '/approve', { method: 'PATCH' });
   }
@@ -786,6 +792,7 @@
     buildStatus: buildStatus,
     plan: plan,
     posts: posts,
+    ad: ad,
     approvePost: approvePost,
     approveAll: approveAll,
     generateContent: generateContent,
