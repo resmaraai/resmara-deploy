@@ -226,8 +226,18 @@ function workspaceTour(step = 0) {
   tip.setAttribute('aria-label', 'Dashboard tour');
   tip.innerHTML = `<div class="tour-head"><span class="robot-avatar tour-bot" aria-hidden="true"></span><span class="eyebrow">QUICK TOUR · ${step + 1} OF ${TOUR.length}</span></div><h2>${s.title}</h2><p>${s.text}</p>${s.extra || ''}<div class="modal-actions">${s.final ? '<button class="nc-cancel tour-skip" onclick="finishWorkspaceTour()">Maybe later</button><span></span>' : `<button class="nc-cancel" onclick="${step ? 'workspaceTour(' + (step - 1) + ')' : 'finishWorkspaceTour()'}">${step ? 'Back' : 'Skip tour'}</button><button class="campaign-primary" onclick="workspaceTour(${step + 1})">Next</button>`}</div>`;
   document.body.append(tip);
+  // This is the tour a new client actually gets (signup.js startTour calls it). On a wide screen
+  // it is a panel beside the page, and #content moves aside for it, so the tutorial never sits on
+  // top of the content it is describing (Adam, 4 Dec).
+  document.body.classList.add('tour-open');
   target.scrollIntoView({ block: 'center' });
   function place() {
+    if (innerWidth >= 1100) {
+      tip.style.left = 'auto'; tip.style.right = '20px';
+      tip.style.top = Math.max(20, Math.round((innerHeight - tip.offsetHeight) / 2)) + 'px';
+      return;
+    }
+    tip.style.right = '';
     const r = target.getBoundingClientRect();
     const left = Math.max(12, Math.min(r.right - tip.offsetWidth, innerWidth - tip.offsetWidth - 12, Math.max(r.left, 12)));
     const below = r.bottom + 14;
@@ -242,6 +252,7 @@ function workspaceTour(step = 0) {
   addEventListener('scroll', place, true); addEventListener('resize', place); addEventListener('keydown', onKey);
   workspaceTourCleanup = () => {
     observer.disconnect(); target.classList.remove('workspace-tour-target', 'tour-pulse'); target.removeEventListener('click', onTargetClick); tip.remove();
+    document.body.classList.remove('tour-open');
     removeEventListener('scroll', place, true); removeEventListener('resize', place); removeEventListener('keydown', onKey);
     workspaceTourCleanup = null;
   };
