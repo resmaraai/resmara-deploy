@@ -1655,3 +1655,11 @@ html.dark .shell .lp-stats small,html.dark .shell .lp-bar{color:#fff}
 .pr-table td small{display:block;opacity:.75}
 .pr-table tr.win td{background:#e2f0f8}.pr-table em{display:inline-block;margin-left:6px;font-style:normal;font-size:11px;font-weight:700;background:#d94c0d;color:#fff;border-radius:999px;padding:1px 8px}
 .pr-audit{margin:0;padding-left:18px;color:#12354d;font-size:13px;line-height:1.6}
+
+/* The dashboard tour is a side panel on a wide screen: the page moves aside for it, so the
+   tutorial never covers the content it is describing (Adam, 4 Dec). A phone keeps the tip next
+   to the target, where there is no room for a second column. */
+@media(min-width:1100px){
+  body.tour-open #content{margin-right:396px;transition:margin-right .25s ease}
+  body.tour-open .workspace-tour-tip{left:auto;right:20px}
+}
