@@ -521,18 +521,23 @@ const SAMPLE_BRAND={agent:'Morgan Ellis',brokerage:'Morgan & Co. Property Adviso
 function brandKitData(){
  const b=campaignBrandProfile()||{},demo=!(window.RM&&RM.isLoggedIn&&RM.isLoggedIn())&&!b.website,d=demo?SAMPLE_BRAND:{};
  const palette=b.palette||(b.colours?String(b.colours).split(/[,\s]+/).filter(x=>/^#?[0-9a-f]{6}$/i.test(x)).map((h,i)=>[['Primary','Accent','Text','Tint','Page'][i]||'Colour',h[0]==='#'?h:'#'+h]):null)||d.palette||[];
- return {demo,agent:b.agent||state.name||d.agent||'',brokerage:b.brokerage||b.company||state.company||d.brokerage||'',license:b.license||d.license||'',website:b.website||d.website||'',market:b.market||d.market||'',brandLink:b.brandLink||(b.instagram?'https://www.instagram.com/'+b.instagram:'')||d.brandLink||'',
-  palette,fonts:b.fonts||d.fonts||['Playfair Display','Jost'],voice:b.voice||d.voice||'',use:b.use||d.use||[],avoid:b.avoid||d.avoid||[],theme:b.theme||d.theme||'Match my brand',legal:b.legal||d.legal||[],sources:b.sources||d.sources||[],researched:b.researched||d.researched||'',
+ return {demo,agent:b.agent||state.name||d.agent||'',email:b.email||'',brokerage:b.brokerage||b.company||state.company||d.brokerage||'',license:b.license||d.license||'',website:b.website||d.website||'',market:b.market||d.market||'',brandLink:b.brandLink||(b.instagram?'https://www.instagram.com/'+b.instagram:'')||d.brandLink||'',
+  noWebsite:!!b.noWebsite,noInstagram:!!b.noInstagram,noBrokerLicense:!!b.noBrokerLicense,
+  palette,fonts:b.fonts||d.fonts||['Playfair Display','Jost'],voice:b.voice||d.voice||'',use:b.use||d.use||[],avoid:b.avoid||d.avoid||[],theme:b.theme||'Match my brand',legal:b.legal||d.legal||[],sources:b.sources||d.sources||[],researched:b.researched||d.researched||'',
   ownTag:b.ownTag||'',note:b.note||'',phone:b.phone||d.phone||'',brokerLicense:b.brokerLicense||d.brokerLicense||'',voiceOfClient:b.voiceOfClient||d.voiceOfClient||'',factSources:b.factSources||{},confidence:b.confidence||{},postingHabits:b.postingHabits||'',missing:demo?[]:(b.build?(b.missing||[]):[]),built:!!b.build,
   logo:state.brandMedia?.[b.logoId]||b.logoUrl||'',headshot:state.brandMedia?.[b.headshotId]||b.headshotUrl||''};
 }
 function brandKitSections(k){
  const initials=(k.brokerage||k.agent||'R').replace(/[^A-Za-z ]/g,'').split(' ').filter(Boolean).slice(0,1).map(w=>w[0]).join('')||'R';
- const field=(name,label,value,src,mode='text')=>`<label class="mb-field"><span>${label}${src?`<em>${src}</em>`:''}</span><input name="${name}" inputmode="${mode}" value="${esc(value)}"></label>`;
+ const field=(name,label,value,src,mode='text',required=false)=>`<label class="mb-field${required?' req':''}"><span>${label}${required?'<i class="mb-req">Required</i>':''}${src?`<em>${src}</em>`:''}</span><input name="${name}" inputmode="${mode}" value="${esc(value)}"${required?' required':''}></label>`;
+ // An optional detail: if they don't have it, the checkbox says so and the box empties itself, so
+ // nothing keeps asking for information that doesn't exist.
+ const opt=(name,label,value,src,mode,noName,noLabel,noChecked)=>`<label class="mb-field opt"><span>${label}${src?`<em>${src}</em>`:''}</span><input name="${name}" inputmode="${mode}" value="${esc(noChecked?'':value)}"${noChecked?' disabled':''}><label class="mb-none"><input type="checkbox" name="${noName}"${noChecked?' checked':''} onchange="brandNoneToggle(this)"><span>${noLabel}</span></label></label>`;
  const img=(kind,label,url,found)=>`<div class="mb-asset"><div class="mb-asset-img ${kind}">${kind==='logo'?`<span class="mb-mono">${esc(initials)}</span>`:'<span class="mb-face"></span>'}${url?`<img src="${esc(url)}" alt="${label}" onerror="this.remove()">`:""}</div><div><b>${label}</b><small>${url||k.demo?found:'Not found yet. Add one.'}</small><label class="mb-replace">Replace<input name="${kind}" type="file" accept="image/png,image/jpeg,image/webp" hidden></label></div></div>`;
   return `
   <header class="mb-head"><div class="mb-id">${k.logo?`<img src="${esc(k.logo)}" alt="Logo">`:`<span class="mb-mono lg">${esc(initials)}</span>`}<div><b>${esc(k.brokerage||k.agent)}</b><small>${esc(k.agent)}${k.market?' · '+esc(k.market):''}</small></div></div><span class="mb-tag">BRAND KIT</span></header>${k.note?`<p class="notice checkout-notice mb-note">${esc(k.note)}</p>`:""}
-  <section class="mb-sec"><h4>YOU</h4><div class="mb-grid">${field('agent','Agent name',k.agent,'Website')}${field('phone','Phone',k.phone,brandSrc(k,'phone'),'tel')}${field('company','Brokerage',k.brokerage,brandSrc(k,'company')||(k.brokerage&&!k.built?'Brokerage profile':''))}${field('license','License number',k.license,brandSrc(k,'license')||(k.license&&!k.built?'Brokerage profile':''))}${field('brokerLicense','Broker license number',k.brokerLicense,brandSrc(k,'brokerLicense'))}${field('website','Website',k.website,'','url')}${field('market','Markets you serve',k.market,'Your listings')}${field('brandLink','Instagram or brand guide',k.brandLink,'Found','url')}</div>${k.missing.length?`<p class="mb-missing">${brandMissingLine(k.missing)}</p>`:''}</section>
+  <section class="mb-sec"><h4>YOU</h4><div class="mb-grid">${field('agent','Agent name',k.agent,'Website','text',true)}${field('phone','Phone',k.phone,brandSrc(k,'phone'),'tel',true)}${field('email','Email address',k.email,'','email',true)}${field('company','Brokerage',k.brokerage,brandSrc(k,'company')||(k.brokerage&&!k.built?'Brokerage profile':''),'text',true)}${field('license','License number',k.license,brandSrc(k,'license')||(k.license&&!k.built?'Brokerage profile':''),'text',true)}</div><p class="fine mb-need">Your name, phone, email, brokerage and license number go on every post, so a campaign can’t run until all five are in. Everything else is optional: tick the box if you don’t have it.</p>${k.missing.length?`<p class="mb-missing">${brandMissingLine(k.missing)}</p>`:''}</section>
+  <section class="mb-sec"><h4>ONLINE, IF YOU HAVE IT</h4><div class="mb-grid">${opt('website','Website',k.website,'','url','noWebsite','I don’t have a website',k.noWebsite)}${opt('brandLink','Instagram or brand guide',k.brandLink,'Found','url','noInstagram','No Instagram or brand guide',k.noInstagram)}${opt('brokerLicense','Broker license number',k.brokerLicense,brandSrc(k,'brokerLicense'),'text','noBrokerLicense','I don’t know it',k.noBrokerLicense)}${field('market','Markets you serve',k.market,'Your listings')}</div></section>
   <section class="mb-sec vc-sec"><h4>VOICE OF THE CLIENT</h4><textarea name="voiceOfClient" rows="6" placeholder="How you come across, what it’s like to work with you, the areas you serve and how you talk online.">${esc(k.voiceOfClient)}</textarea><p class="vc-note">Resmara reads this every time it writes your posts, captions, ad and listing page. Rewrite it any time.</p></section>
   <section class="mb-sec"><h4>LOGO &amp; HEADSHOT</h4><div class="mb-assets">${img('logo','Logo',k.logo,'Found on your website')}${img('headshot','Headshot',k.headshot,'Found on your brokerage profile')}</div></section>
   <section class="mb-sec"><h4>COLOURS</h4><div class="mb-swatches">${k.palette.map(([role,hex],i)=>`<label class="mb-sw"><input type="color" value="${esc(hex)}" oninput="this.nextElementSibling.querySelector('code').textContent=this.value.toUpperCase();brandColoursSync(this.form)"><span><b>${esc(role)}</b><code>${esc(hex.toUpperCase())}</code></span></label>`).join('')}</div><small>Click a colour to change it.</small><input type="hidden" name="colours" value="${esc(k.palette.map(p=>p[1]).join(', '))}"></section>
@@ -544,18 +549,67 @@ function brandKitSections(k){
   `}
 // Where a fact on My Brand was found (Engine 2: every fact has a source), as a short label.
 function brandSrc(k,key){const src=(k.factSources||{})[key];if(!src)return '';const c=(k.confidence||{})[key];const sure=c==='confirmed'?' · confirmed':c==='found once'?' · found once, please check':'';if(/^https?:/.test(src)){try{return 'Found on '+new URL(src).hostname.replace(/^www\./,'')+sure}catch(e){return 'Found'+sure}}return 'Found on '+src.replace(/^Your /,'your ')+sure}
-// Phone, license and brokerage go on every post: missing ones are highlighted, never guessed.
-function brandMissingLine(m){const names={phone:'phone number',license:'license number',brokerage:'brokerage'};const list=m.map(x=>names[x]||x);return 'We couldn’t find your '+(list.length>1?list.slice(0,-1).join(', ')+' and '+list.slice(-1):list[0])+'. '+(list.length>1?'They go':'It goes')+' on every post, so add '+(list.length>1?'them':'it')+' here or when you start your first campaign.'}
+// The required facts go on every post: missing ones are highlighted, never guessed.
+function brandMissingLine(m){const names={agent:'name',email:'email address',phone:'phone number',license:'license number',brokerage:'brokerage'};const list=m.map(x=>names[x]||x);return 'We couldn’t find your '+(list.length>1?list.slice(0,-1).join(', ')+' and '+list.slice(-1):list[0])+'. '+(list.length>1?'They go':'It goes')+' on every post, so add '+(list.length>1?'them':'it')+' here or when you start your first campaign.'}
+// "I don't have a website" (and the like): the box empties and greys out, so nothing keeps
+// asking for information the agent has told us doesn't exist.
+function brandNoneToggle(box){
+ const input=document.querySelector('form.mb [name="'+({noWebsite:'website',noInstagram:'brandLink',noBrokerLicense:'brokerLicense'}[box.name]||'')+'"]');
+ if(!input)return;
+ input.disabled=!!box.checked; if(box.checked)input.value='';
+ brandMarkDirty();
+}
 function myBrand(){
  const k=brandKitData();
  $('#content').innerHTML=`<div class="welcome mb-page-head"><h1>My Brand</h1></div><div class="notice page-intro">This is the brand kit Resmara built from your website, socials and brokerage. Every post and ad follows it, so check it over, fix anything that’s off and save.</div>
- <form class="mb" onsubmit="saveBrandProfile(event,this,false)" oninput="brandMarkDirty()" onchange="brandMarkDirty()">${brandKitSections(k)}<p class="fine" data-brand-error role="alert"></p>
+ <form class="mb" novalidate onsubmit="saveBrandProfile(event,this,false)" oninput="brandMarkDirty()" onchange="brandMarkDirty()">${brandKitSections(k)}<p class="fine" data-brand-error role="alert"></p>
   <div class="mb-foot"><div class="mb-status"><button class="mb-research" type="button" onclick="brandResearchAgain(this)">Research again</button><button class="mb-research mb-startover" type="button" onclick="brandStartOver()" title="Clear this kit and research it again from scratch">Start over</button><span>✓ Researched ${esc(k.researched||'from your website')}</span><span class="mb-unsaved" hidden>Unsaved changes</span></div><button class="campaign-primary">Save my brand</button></div>
  </form>`;
  if(!k.demo&&window.RM&&RM.isLoggedIn&&RM.isLoggedIn())RM.request('/api/me/style-profile').then(p=>{const ul=document.querySelector('[data-learned]');if(ul&&p&&p.lines&&p.lines.length)ul.innerHTML=p.lines.map(l=>'<li>'+esc(l)+'</li>').join('')}).catch(()=>{});
  k.missing.forEach(m=>{const f=document.querySelector('form.mb [name="'+({brokerage:'company'}[m]||m)+'"]');if(f)f.closest('.mb-field')?.classList.add('miss')});
  window.brandDirty=false;
  [k.fonts[0],k.fonts[1]].forEach(loadGoogleFont);
+ if(!k.demo&&window.RM&&RM.isLoggedIn&&RM.isLoggedIn())brandBuildWatch();
+}
+// ---- My Brand while the kit is still building -----------------------------------------------
+// The build runs in the background from the moment they sign in with Facebook. Landing on My Brand
+// before it lands used to show half a kit (or an empty form) and invited edits the finished build
+// would then contradict. Instead the page is held blurred with one line saying what is happening,
+// and it clears - and fills in - the moment the build lands.
+let brandBuildWatchTimer=null;
+function brandBuilding(on){
+ const content=document.getElementById('content'),form=content&&content.querySelector('form.mb');
+ if(!form)return;
+ content.classList.toggle('mb-waiting',!!on);
+ const note=document.getElementById('mb-building');
+ if(on&&!note){
+  const n=document.createElement('div');n.id='mb-building';n.className='mb-building-note';n.setAttribute('role','status');
+  n.innerHTML='<span class="robot-avatar" aria-hidden="true"></span><div><b>Resmara is building your brand kit.</b><small>Reading your Facebook Page, Instagram and website. This page fills in on its own — about a minute.</small></div>';
+  form.parentNode.insertBefore(n,form);
+ } else if(!on&&note){note.remove()}
+}
+function brandBuildWatch(){
+ if(brandBuildWatchTimer)return;
+ let sawBuilding=false,left=90;                       // 90 × 4 s = 6 minutes, then stop quietly
+ const stop=()=>{clearTimeout(brandBuildWatchTimer);brandBuildWatchTimer=null};
+ const again=()=>{if(--left<=0)return stop();brandBuildWatchTimer=setTimeout(tick,4000)};
+ async function tick(){
+  brandBuildWatchTimer=null;
+  if(view!=='brand'||!document.querySelector('form.mb'))return stop();
+  let r=null;try{r=await RM.request('/api/auth/me/brand/build')}catch(e){return again()}
+  const b=(r&&r.brand)||{},st=(r&&r.build)||b.build||{};
+  if(b&&Object.keys(b).length){state.brand={...(state.brand||{}),...b};if(b.brokerage||b.company)state.company=b.brokerage||b.company;persist()}
+  if(st.status==='done'||st.status==='failed'){
+   const wasBuilding=sawBuilding||!!document.getElementById('mb-building');
+   stop();brandBuilding(false);
+   if(!wasBuilding)return;                          // already finished when they arrived: no fuss
+   if(st.status==='failed')return toast('We couldn’t finish your brand kit. Press Research again when you’re ready.');
+   window.brandDirty=false;myBrand();
+   return toast('Your brand kit is ready.');
+  }
+  sawBuilding=true;brandBuilding(true);again();
+ }
+ tick();
 }
 // ---- My Brand: fonts, unsaved changes ------------------------------------------------------
 // Any Google font: the name is loaded from Google Fonts on the fly so the preview shows it.
@@ -743,16 +797,26 @@ async function saveBrandProfile(event,form,onboarding){
   // kit actually holds. Say what to do instead of failing on the first required box - Start over
   // is the way to clear a kit and have it researched again.
   const kit=state.brand||{};
-  if(!String(fields.website.value||'').trim()&&(!Object.keys(kit).length||(!kit.build&&!kit.agent&&!kit.website))){
-   throw new Error('Nothing is filled in, so there is nothing to save. Press Start over to research your brand again, or fill in your name and website and save.');
+  if(!String(fields.agent.value||'').trim()&&(!Object.keys(kit).length||(!kit.build&&!kit.website))){
+   throw new Error('Nothing is filled in, so there is nothing to save. Press Start over to research your brand again, or fill in your name and details and save.');
   }
-  const website=normalizeWebLink(fields.website.value),brandLink=normalizeWebLink(fields.brandLink.value);
-  if(!website||brandLink===null)throw new Error('Enter a valid website or public profile link, such as www.bap.digital.');
+  // Required: name, phone, email, brokerage and license. They print on every post, so a campaign
+  // cannot run without them. Everything else can be ticked as "don't have it" and left empty.
+  const noWebsite=!!(fields.noWebsite&&fields.noWebsite.checked),noInstagram=!!(fields.noInstagram&&fields.noInstagram.checked),noBrokerLicense=!!(fields.noBrokerLicense&&fields.noBrokerLicense.checked);
+  const websiteRaw=noWebsite?'':String(fields.website.value||'').trim(),brandLinkRaw=noInstagram?'':String(fields.brandLink.value||'').trim();
+  const website=websiteRaw?normalizeWebLink(websiteRaw):'',brandLink=brandLinkRaw?normalizeWebLink(brandLinkRaw):'';
+  if(websiteRaw&&website===null)throw new Error('That website address doesn’t look right. Fix it, or tick “I don’t have a website”.');
+  if(brandLinkRaw&&brandLink===null)throw new Error('That Instagram or brand guide link doesn’t look right. Fix it, or tick “No Instagram or brand guide”.');
   const name=fields.agent.value.trim(),company=fields.company.value.trim(),market=fields.market.value.trim();
-  if(!name)throw new Error('Enter your agent name.');
-  const brand={...state.brand,website,brandLink,market,license:fields.license.value.trim(),colours:fields.colours.value.trim(),voice:fields.voice.value.trim()};
-  if(fields.phone)brand.phone=fields.phone.value.trim();
-  if(fields.brokerLicense)brand.brokerLicense=fields.brokerLicense.value.trim();
+  const phone=fields.phone?fields.phone.value.trim():'',email=fields.email?fields.email.value.trim():'',license=fields.license.value.trim();
+  const lacks=[['your name',name],['your phone number',phone],['your email address',email],['your brokerage',company],['your license number',license]].filter(([,v])=>!v).map(([l])=>l);
+  if(lacks.length)throw new Error('Add '+(lacks.length>1?lacks.slice(0,-1).join(', ')+' and '+lacks.slice(-1):lacks[0])+' before saving. They go on every post, so a campaign can’t run without them.');
+  if(email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))throw new Error('That email address doesn’t look right.');
+  const brand={...state.brand,email,phone,website,brandLink,market,license,colours:fields.colours.value.trim(),voice:fields.voice.value.trim()};
+  // The "I don't have it" answers are kept on the account, so Resmara never asks again - not for
+  // the website, not on the next campaign, not after Research again.
+  brand.noWebsite=noWebsite;brand.noInstagram=noInstagram;brand.noBrokerLicense=noBrokerLicense;
+  brand.brokerLicense=noBrokerLicense?'':(fields.brokerLicense?fields.brokerLicense.value.trim():'');
   if(fields.voiceOfClient)brand.voiceOfClient=fields.voiceOfClient.value.trim();
   if(fields.ownTag)brand.ownTag=fields.ownTag.value.trim()?'#'+fields.ownTag.value.trim().replace(/^#+/,'').replace(/[^A-Za-z0-9_]/g,''):'';
   brand.brokerage=company;

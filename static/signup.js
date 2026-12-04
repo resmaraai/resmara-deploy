@@ -250,10 +250,12 @@
     steps.push(
       { page: 'campaigns', sel: '.add-campaign', title: 'This is the Campaign button.', text: 'All you need is your listing link. Resmara builds the rest.' },
       { page: 'campaigns', sel: '.camp-tabs', title: 'Your campaigns live here.', text: 'Active campaigns are running now. When one finishes it moves to Completed, where you can run it again.' },
-      { page: 'brand', sel: '.mb-head', title: 'This is the brand we built for you.', text: 'Every post and ad follows it. You can change anything, any time.' },
       { page: 'credits', sel: '#billing-cards', box: true, title: 'This is Billing.', text: 'You don’t need a card yet: you’ll add one when you pay for your first campaign.' },
       { page: 'accounts', sel: '.meta-card', title: 'Your accounts.', text: 'Your Facebook Page, Instagram and ad account live here. If anything ever needs attention, this is where you’ll find it.' },
       { page: 'support', sel: '.grid2 .panel', title: 'Need a hand?', text: 'Send us a request any time. A real person reads every one and replies right here.' },
+      // The brand kit is the last thing: the build runs from the moment they sign in, so by now it is
+      // usually done. If it is not, My Brand holds itself blurred and clears when the build lands.
+      { page: 'brand', sel: '.mb-head', title: 'And this is your brand kit.', text: ((b.build || {}).status === 'done' ? 'It’s what every post and ad follows. Change anything, any time.' : 'It’s still building — the page stays blurred until it lands, then fills in on its own. About a minute.') },
       { page: 'campaigns', sel: '.add-campaign', final: true, title: 'Let’s start your first campaign.', text: 'All you need is your listing link.',
         extra: `<div class="tour-fix"><button type="button" class="campaign-primary" onclick="tourFirstCampaign()">Let’s start your first campaign</button></div>` }
     );
@@ -555,21 +557,31 @@
     S.brand = r.brand || {};
     const missing = (r.brand && r.brand.build) ? (r.missing || []) : [];
     if (!missing.length) return baseNew.apply(this, arguments);
-    const label = { phone: 'Phone number', license: 'License number', brokerage: 'Brokerage' };
-    const ph = { phone: 'e.g. 530-555-0101', license: 'e.g. DRE #02123456', brokerage: 'Your local office, e.g. Shasta Sotheby’s International Realty' };
-    const names = missing.map(m => label[m].toLowerCase().replace('license number', 'license number'));
+    brandMissingBox(missing);
+  };
+  // The five required facts, asked for in one place: + Campaign, and the server's 409 when a
+  // build was started from a page that had not caught up. Saving continues whatever was waiting.
+  window.brandMissingBox = function (missing, after) {
+    const label = { agent: 'Name', email: 'Email address', phone: 'Phone number', license: 'License number', brokerage: 'Brokerage' };
+    const ph = { agent: 'The name you market under', email: 'you@yourbrokerage.com', phone: 'e.g. 530-555-0101', license: 'e.g. DRE #02123456', brokerage: 'Your local office, e.g. Shasta Sotheby’s International Realty' };
+    const names = missing.map(m => (label[m] || m).toLowerCase());
     const head = missing.length === 1 ? `Your ${names[0]} is missing.` : `Your ${names.slice(0, -1).join(', ')} and ${names.slice(-1)} are missing.`;
-    show(`<span class="eyebrow">NEW CAMPAIGN</span><h2>${esc(head)}</h2><p>${missing.length === 1 ? 'It has' : 'They have'} to go on every post. Add ${missing.length === 1 ? 'it' : 'them'} once and ${missing.length === 1 ? 'it’s' : 'they’re'} saved on My Brand, so you’re never asked again.</p>
-      <form onsubmit="event.preventDefault();missingSave(this)">${missing.map(m => `<label class="field">${label[m]}<input name="${m}" required maxlength="120" placeholder="${esc(ph[m])}"></label>`).join('')}<p class="fine" role="status"></p>
+    S.missingAfter = after || null;
+    show(`<span class="eyebrow">YOUR BRAND KIT</span><h2>${esc(head)}</h2><p>${missing.length === 1 ? 'It has' : 'They have'} to go on every post, so a campaign can’t run until ${missing.length === 1 ? 'it’s' : 'they’re'} in. Add ${missing.length === 1 ? 'it' : 'them'} once and ${missing.length === 1 ? 'it’s' : 'they’re'} saved on My Brand, so you’re never asked again.</p>
+      <form onsubmit="event.preventDefault();missingSave(this)">${missing.map(m => `<label class="field">${label[m] || m}<input name="${m}" required maxlength="120" placeholder="${esc(ph[m] || '')}"></label>`).join('')}<p class="fine" role="status"></p>
       <div class="modal-actions"><button type="button" class="${NAVY}" onclick="modal.close()">Cancel</button><button class="campaign-primary">Save and continue</button></div></form>`);
+    paintMenuMarks();
   };
   window.missingSave = async function (form) {
     const b = { ...(S.brand || {}) };
-    ['phone', 'license', 'brokerage'].forEach(k => { if (form.elements[k]) b[k] = form.elements[k].value.trim(); });
+    ['agent', 'email', 'phone', 'license', 'brokerage'].forEach(k => { if (form.elements[k]) b[k] = form.elements[k].value.trim(); });
     if (b.brokerage) { b.company = b.brokerage; state.company = b.brokerage; }
+    if (b.agent) state.name = b.agent;
     try {
       const saved = await RM.saveBrandProfile(b);
       S.brand = saved; state.brand = { ...(state.brand || {}), ...saved }; persist();
+      const after = S.missingAfter; S.missingAfter = null;
+      if (typeof after === 'function') return after();
       S.skipMissing = true; newCampaign();
     } catch (e) { form.querySelector('[role=status]').textContent = (e && e.message) || 'That didn’t save.'; }
   };

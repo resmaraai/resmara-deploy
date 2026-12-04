@@ -53,6 +53,37 @@ INTERRUPTED_ERROR = (
 _PROVIDER_QUOTA_MARKERS = ("insufficient_quota", "credit_balance_exhausted",
                            "no credits remaining", "exceeded your current quota")
 
+# How a missing required brand fact is named to the agent (order follows REQUIRED_FACTS).
+_REQUIRED_FACT_LABEL = {"agent": "your name", "email": "your email address", "phone": "your phone number",
+                        "license": "your license number", "brokerage": "your brokerage"}
+
+
+def _missing_brand_facts(user: User):
+    """The required brand facts this account has not entered yet, or [] when the kit is complete.
+
+    The gate applies to a kit Resmara has actually built: the investigation records ``build`` on the
+    row the moment it is queued, so every customer's kit is covered. An account with no kit at all
+    (the sample account, an operator account, a test fixture) is not refused here - the browser
+    asks for the five facts when it has a kit to compare against, and this server rule backs that
+    up rather than locking out rows that never ran the brand engine.
+    """
+    from app.services import brand_investigator as bi
+    if getattr(user, "is_admin", False) or getattr(user, "is_test", False):
+        return []
+    kit = dict(user.brand or {})
+    if not kit.get("build"):
+        return []
+    if not str(kit.get("agent") or "").strip():
+        kit["agent"] = user.name or ""
+    return bi.missing_post_facts(kit)
+
+
+def _facts_phrase(missing) -> str:
+    labels = [str(_REQUIRED_FACT_LABEL.get(m) or m) for m in missing]
+    if len(labels) == 1:
+        return labels[0]
+    return ", ".join(labels[:-1]) + " and " + str(labels[-1])
+
 
 def provider_error_text(raw: str) -> str:
     """A build failure in words the customer can act on; anything else passes through."""
@@ -223,6 +254,19 @@ async def build_campaign(boost_id: int, body: BuildRequest = BuildRequest(),
     outcome. Four model calls take minutes, which no hosted proxy will hold open.
     """
     boost = _owned_boost(boost_id, current_user, db)
+    # A campaign cannot be built until the brand kit holds every required fact: name, email,
+    # phone, license number and brokerage. They print on every post (or are how a lead reaches
+    # the agent), so asking for them at + Campaign in the browser is not enough - a stale tab,
+    # a second machine or a direct call must be refused here too. Test/admin accounts skip it:
+    # the sample account's kit is demo data, not a customer's.
+    missing = _missing_brand_facts(current_user)
+    if missing:
+        raise HTTPException(status_code=409, detail={
+            "error": "brand_incomplete",
+            "missing": missing,
+            "message": ("Before this campaign can build, add " + _facts_phrase(missing) +
+                        " to your brand kit. It goes on every post."),
+        })
     # Build first, then pay to unlock: no card is asked for before the build.
     allow_build(boost, current_user, db)
     if body.photo_permission and not boost.photo_permission_at:

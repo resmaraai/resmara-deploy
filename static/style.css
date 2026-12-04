@@ -308,6 +308,19 @@ input,select{border-radius:999px}
 .vc-note{font-size:13px;color:#12354d;margin-top:6px}
 .mb-missing{background:#fff6f1;border-radius:10px;padding:8px 12px;color:#12354d;font-size:14px;margin:10px 0 0}
 .mb-field.miss input{border:2px solid #d94c0d!important;background:#fff6f1}
+/* Required and optional on My Brand: the five that print on every post are marked, and an optional
+   one can be answered "I don't have it" so nothing asks again. */
+.mb-field .mb-req{font-style:normal;font-size:10px;letter-spacing:.06em;text-transform:uppercase;background:#e2f0f8;color:#12354d;border-radius:999px;padding:2px 7px;margin-left:6px;font-weight:600}
+.mb-field.opt{position:relative}
+.mb-none{display:flex;align-items:center;gap:7px;margin-top:6px;font-size:13px;color:#12354d;opacity:.85;cursor:pointer}
+.mb-none input{width:16px;height:16px;accent-color:#d94c0d}
+.mb-field input:disabled{background:#f3f7fa;color:#7d97a8}
+.mb-need{background:#e2f0f8;border-radius:10px;padding:8px 12px;color:#12354d;font-size:13px;margin:10px 0 0}
+/* While the kit is still being built: the page is held blurred behind one line, then clears. */
+#content.mb-waiting form.mb{filter:blur(4px);pointer-events:none;user-select:none}
+.mb-building-note{display:flex;align-items:center;gap:14px;background:#12354d;color:#fff;border-radius:14px;padding:14px 18px;margin:0 0 14px}
+.mb-building-note b{display:block;font-size:16px}.mb-building-note small{display:block;font-size:13px;opacity:.85;margin-top:2px}
+.mb-building-note .robot-avatar{flex:0 0 auto;width:54px;height:54px;background-color:#fff;border-radius:50%}
 /* Engine 4 on the review screen (campaign-build.js) */
 .cal-views{display:inline-flex;gap:6px;background:#e2f0f8;border-radius:999px;padding:4px;margin:6px 0 12px}
 .cal-views button{background:none;color:#12354d;border-radius:999px;padding:7px 16px;font-weight:600}

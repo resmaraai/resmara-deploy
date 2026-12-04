@@ -33,6 +33,15 @@ from app.db.session import Event, SessionLocal, User
 
 log = logging.getLogger("resmara.brand_investigator")
 
+# What has to be in the kit before a campaign can be built. These print on every post (or are the
+# contact line the listing page carries), so a campaign waits until each one is entered - either
+# found by the investigation or typed on My Brand. Everything else (website, Instagram, markets,
+# broker licence, logo, headshot, colours, fonts, voice) is optional: the agent can say they don't
+# have it, and nothing asks again.
+REQUIRED_FACTS = ("agent", "email", "phone", "license", "brokerage")
+# What a Facebook sign-up with no email on the account is given at registration
+# (app/api/facebook_login.py). It cannot receive mail, so it never satisfies "email".
+FACEBOOK_PLACEHOLDER_EMAIL_DOMAIN = "@facebook.resmara.invalid"
 # Fields the build prints on posts: found with a source, or left empty. Never guessed.
 POST_FACTS = ("phone", "license", "company", "brokerLicense")
 # Fields the agent can edit; an edited field is never overwritten by Research again.
@@ -189,10 +198,24 @@ def legal_lines(kit: Dict[str, Any]) -> List[str]:
 
 
 def missing_post_facts(kit: Dict[str, Any]) -> List[str]:
-    """What Engine 4 asks for on + Campaign before building (section 6a)."""
-    out = [k for k in ("phone", "license") if not str(kit.get(k) or "").strip()]
-    if not str(kit.get("company") or kit.get("brokerage") or "").strip():
-        out.append("brokerage")
+    """What + Campaign asks for before building (section 6a).
+
+    The required five are name, email, phone, license number and brokerage: each one either prints
+    on the post's contact line or is how a lead reaches the agent. A required fact the agent has
+    marked as absent is still missing - there is no "I don't have a phone number" - while the
+    optional fields (website, Instagram, markets, broker licence) never appear here at all.
+    """
+    aliases = {"brokerage": ("company", "brokerage")}
+    out = []
+    for key in REQUIRED_FACTS:
+        value = next((kit.get(k) for k in aliases.get(key, (key,)) if kit.get(k)), None)
+        text = str(value or "").strip()
+        # A Facebook sign-up with no email on the account gets a placeholder address that cannot
+        # receive anything: that is a missing email, not one to print on a listing page.
+        if key == "email" and text.lower().endswith(FACEBOOK_PLACEHOLDER_EMAIL_DOMAIN):
+            text = ""
+        if not text:
+            out.append(key)
     return out
 
 
