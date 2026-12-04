@@ -8,6 +8,12 @@ import mimetypes
 import json
 import os
 import re
+import time
+
+# When this process came up. A build event older than this was written by an earlier process and
+# nothing here will finish it (see app/services/build_watchdog.py). Taken at import, which is the
+# earliest point in the process's life and therefore the most generous to a build that is alive.
+PROCESS_STARTED_AT = time.time()
 
 app = FastAPI(title="Resmara API", version="0.2.0",
               # relative so the spec resolves both at /docs (direct) and /resmara/docs (behind the router)
@@ -30,6 +36,24 @@ def _startup_migrations() -> None:
     added = migrate()
     locked = encrypt_stored_tokens()
     print(f"[resmara] startup migrations: {len(added)} columns added, {locked} token(s) encrypted")
+
+
+@app.on_event("startup")
+def _startup_adopt_orphaned_builds() -> None:
+    """A build a previous process left running is marked failed, at once, by name.
+
+    A deploy swaps the process and takes the background task with it; without this the campaign
+    keeps saying "Team Review" and the only detector is a fifteen-minute deadline that fires only
+    if somebody polls. Runs after the migrations (it needs the columns) and never raises: the app
+    must come up even if the adoption cannot.
+    """
+    from app.services.build_watchdog import adopt_orphaned_builds
+    try:
+        adopted = adopt_orphaned_builds(PROCESS_STARTED_AT)
+        if adopted:
+            print(f"[resmara] adopted {len(adopted)} build(s) a restart left running: {adopted}")
+    except Exception as exc:  # noqa: BLE001 - a watchdog must never stop the app from serving
+        print(f"[resmara] build watchdog could not adopt orphaned builds: {type(exc).__name__}: {exc}")
 
 
 @app.on_event("startup")
