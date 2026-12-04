@@ -67,11 +67,21 @@ INSTAGRAM: {instagram}
 THEIR WEBSITE TEXT (may be empty): {site_text}
 
 RULES
+- WHO YOU ARE LOOKING AT: first decide whether the footprint you found is really this real estate
+  agent. Match the name, photo, market and website. If it belongs to someone else, or to a
+  business that is not a real estate agent, set identity accordingly and leave every fact that
+  prints on a post empty. Style may still be taken from their own business's site and socials.
 - Facts that print on posts are NEVER guessed: phone, the agent's license number, the brokerage
-  name, the broker's license number. Give each only with the URL you found it on; the license
-  number must come from the state license lookup when you can reach it. Unknown stays "".
-- The brokerage is the local office ("Shasta Sotheby's International Realty"), never the national
-  mark alone.
+  name, the broker's license number, the areas served. Give each only with the URL you found it
+  on; the license number must come from the state license lookup when you can reach it. Unknown
+  stays "".
+- The brokerage is the local office the agent actually works at, never the national mark alone.
+  Names that appear in these instructions are formatting examples, never answers: never report a
+  brokerage, agent, market or license you did not find on a source for THIS person.
+- A field is a value, not a comment. Put areas served as a short list of places only ("Redding,
+  Shasta Lake and Anderson"). Never write a verdict, a caveat, a note or "not found" inside a
+  field; if something could not be verified, say it once in note.
+- Instagram is a handle only (@name), never a link.
 - Their own logo first (a URL), then the brokerage lockup. Never put a brokerage logo in place of theirs.
 - Colours: from their own website first, then their own graphics, then the brokerage's brand (hex).
 - Fonts: a headline and a body font, both real Google Fonts, chosen to fit them.
@@ -83,7 +93,9 @@ RULES
   politics, even if public.
 
 Return ONLY one JSON object with these keys:
-agent (their name as they market it), title (e.g. "REALTOR®"), phone, phone_source, email,
+identity ("same person" | "different person" | "not a real estate agent"), note (empty, or one
+plain sentence saying what you could not verify), agent (their name as they market it), title
+(e.g. "REALTOR®"), phone, phone_source, email,
 website, license, license_source, company, company_source, brokerLicense, brokerLicense_source,
 market (areas served, short), instagram, logoUrl, logo_source, headshotUrl, colors (array of hex,
 up to 5, primary first), colors_from ("their website" | "their graphics" | "brokerage"),
@@ -108,6 +120,51 @@ def _hex(value: Any) -> Optional[str]:
     if re.fullmatch(r"#?[0-9a-fA-F]{6}", v):
         return ("#" + v.lstrip("#")).upper()
     return None
+
+
+# Text that belongs in a note, never in a field. A model once typed "no verified real estate
+# market found" into Markets you serve and a whole caution into Voice of the client, and the kit
+# shipped it as if the agent had written it.
+VERDICT_TEXT = re.compile(
+    r"\b(verif\w*|unverified|not a real estate|no real estate|could ?n[o']?t find|could not find|"
+    r"claim\w*|disclaimer|important (?:note|verification)|as an ai)\b", re.I)
+# A license number is only a fact when it came from an official lookup, not a profile page.
+LICENSE_SOURCE = re.compile(r"(\.gov\b|license|licens)", re.I)
+
+
+def field_value(value: Any, limit: int = 400) -> str:
+    """A field holds a value. Anything that reads like a judgement stays out of it."""
+    v = _clean(value, limit)
+    return "" if not v or VERDICT_TEXT.search(v) else v
+
+
+def place_list(value: Any) -> str:
+    """Areas served as places, not a sentence; a caveat after a semicolon is not a place."""
+    v = _clean(value, 200)
+    if not v:
+        return ""
+    head = re.split(r"[;|]", v)[0]
+    if head and not VERDICT_TEXT.search(head):
+        return _clean(head, 120)
+    return ""
+
+
+def handle(value: Any) -> str:
+    """@name, not a link: the Instagram box shows a handle and the post writer expects one."""
+    v = _clean(value, 200)
+    m = re.search(r"instagram\.com/([A-Za-z0-9._]+)", v)
+    if m:
+        return m.group(1)
+    v = v.lstrip("@").strip("/ ")
+    return v if re.fullmatch(r"[A-Za-z0-9._]{1,40}", v) else ""
+
+
+def scrub_verdict(text: str) -> tuple:
+    """Drop sentences that judge the research instead of describing the agent. -> (kept, dropped)"""
+    parts = re.split(r"(?<=[.!?])\s+", text or "")
+    kept = [p for p in parts if p and not VERDICT_TEXT.search(p)]
+    dropped = [p for p in parts if p and VERDICT_TEXT.search(p)]
+    return " ".join(kept).strip(), " ".join(dropped).strip()
 
 
 def scrub_personal(text: str) -> str:
@@ -266,17 +323,33 @@ def assemble(found: Dict[str, Any], facts: Dict[str, Any]) -> Dict[str, Any]:
     sources: List[List[str]] = []
     fact_sources: Dict[str, str] = {}
 
+    # Whose record is this? If the search met someone else, or a business that is not a real estate
+    # agent, none of that person's facts may become this kit's facts. Style may still come from
+    # their own brand, so the colours, fonts and voice survive a wrong-identity search.
+    identity = _clean(found.get("identity"), 40).lower()
+    same_person = identity in ("", "same", "same person", "this agent")
+    note = field_value(found.get("note"), 300)
+    if not same_person:
+        found = {k: v for k, v in found.items() if k in (
+            "identity", "note", "colors", "colors_from", "fonts", "voice", "use", "avoid", "signoff",
+            "logoUrl", "voiceOfClient", "sources", "headshotUrl", "title")}
+        note = note or ("The footprint found belongs to another business, not a verified real estate "
+                        "agent, so the facts that print on posts were left blank.")
+
     def fact(key: str, value: Any, source: Any) -> str:
         v = _clean(value, 160)
         src = _clean(source, 300)
         if key in POST_FACTS and v and not src:
             return ""  # a fact that prints on posts with no source is a guess: left empty
+        if key in ("license", "brokerLicense") and v and not LICENSE_SOURCE.search(src):
+            return ""  # a profile page is not a license lookup
         if v and src:
             fact_sources[key] = src
         return v
 
     kit: Dict[str, Any] = {}
-    kit["agent"] = _clean(found.get("agent")) or facts.get("agent") or ""
+    kit["identity"] = identity or "unknown"
+    kit["agent"] = (field_value(found.get("agent"), 120) if same_person else "") or facts.get("agent") or ""
     kit["title"] = _clean(found.get("title"), 60)
     page_phone = facts.get("phone")
     kit["phone"] = fact("phone", found.get("phone") or page_phone,
@@ -287,8 +360,8 @@ def assemble(found: Dict[str, Any], facts: Dict[str, Any]) -> Dict[str, Any]:
     kit["company"] = fact("company", found.get("company"), found.get("company_source"))
     kit["brokerage"] = kit["company"]  # My Brand's name for it
     kit["brokerLicense"] = fact("brokerLicense", found.get("brokerLicense"), found.get("brokerLicense_source"))
-    kit["market"] = _clean(found.get("market"), 160)
-    kit["instagram"] = _clean(found.get("instagram"), 60).lstrip("@") or facts.get("instagram") or ""
+    kit["market"] = place_list(found.get("market"))
+    kit["instagram"] = handle(found.get("instagram")) or handle(facts.get("instagram"))
     kit["logoUrl"] = _clean(found.get("logoUrl"), 500)
     kit["headshotUrl"] = _clean(found.get("headshotUrl"), 500) or facts.get("page_picture") or ""
 
@@ -299,12 +372,17 @@ def assemble(found: Dict[str, Any], facts: Dict[str, Any]) -> Dict[str, Any]:
     fonts = [f for f in fonts if f in GOOGLE_FONTS_SAFE or re.fullmatch(r"[A-Za-z0-9 ]{3,40}", f)][:2]
     kit["fonts"] = fonts if len(fonts) == 2 else ["Playfair Display", "Jost"]
 
-    voc = scrub_personal(_clean(found.get("voiceOfClient"), 1200))
+    raw_voice, dropped = scrub_verdict(_clean(found.get("voiceOfClient"), 1200))
+    voc = scrub_personal(raw_voice)
     kit["voiceOfClient"] = voc
-    kit["voice"] = scrub_personal(_clean(found.get("voice"), 200))
-    kit["use"] = [_clean(x, 80) for x in (found.get("use") or []) if _clean(x, 80) and not PERSONAL_WORDS.search(str(x))][:5]
-    kit["avoid"] = [_clean(x, 80) for x in (found.get("avoid") or []) if _clean(x, 80)][:5]
-    kit["signoff"] = _clean(found.get("signoff"), 120)
+    kit["voice"] = field_value(scrub_personal(_clean(found.get("voice"), 200)), 200)
+    kit["use"] = [_clean(x, 80) for x in (found.get("use") or [])[:12]
+                  if _clean(x, 80) and not PERSONAL_WORDS.search(str(x)) and not VERDICT_TEXT.search(str(x))][:5]
+    kit["avoid"] = [field_value(x, 80) for x in (found.get("avoid") or [])[:12]]
+    kit["avoid"] = [x for x in kit["avoid"] if x][:5]
+    kit["signoff"] = field_value(found.get("signoff"), 120)
+    if dropped:
+        note = note or _clean(dropped, 300)  # the caution the model wrote is a note, not the voice
     kit["theme"] = "Match my brand"
     kit["legal"] = legal_lines(kit)
 
@@ -321,6 +399,8 @@ def assemble(found: Dict[str, Any], facts: Dict[str, Any]) -> Dict[str, Any]:
     kit["chosen"] = [k for k in ("palette", "fonts", "voiceOfClient", "voice") if kit.get(k)]
     if found.get("colors_from"):
         kit["coloursFrom"] = _clean(found.get("colors_from"), 40)
+    if note:
+        kit["note"] = note
     kit["missing"] = missing_post_facts(kit)
     return kit
 

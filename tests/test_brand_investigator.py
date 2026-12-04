@@ -30,7 +30,7 @@ def ok(name, cond, extra=""):
 
 
 FOUND = {
-    "agent": "Jamie Carter", "title": "REALTOR®",
+    "identity": "same person", "agent": "Jamie Carter", "title": "REALTOR®",
     "phone": "530-555-0101", "phone_source": "https://jamiecarter.example/contact",
     "license": "02123456", "license_source": "https://www2.dre.ca.gov/lookup",
     "company": "Shasta Sotheby's International Realty", "company_source": "https://shastasir.example",
@@ -76,6 +76,41 @@ ok("missing stays missing, for the campaign flow to ask", thin["missing"] == ["p
 paged = bi.assemble({}, {**facts, "phone": "530-555-0199"})
 ok("a phone on their Facebook Page counts as a source", paged["phone"] == "530-555-0199"
    and paged["factSources"]["phone"] == "Your Facebook Page")
+
+print("A search that met someone else, or not an agent at all")
+other = bi.assemble({
+    "identity": "not a real estate agent",
+    "agent": "Someone Else", "company": "Shasta Sotheby's International Realty",
+    "company_source": "https://www.sothebysrealty.com/shastasir/eng",
+    "phone": "530-555-0111", "phone_source": "https://www.sothebysrealty.com/shastasir/agents",
+    "license": "01709563", "license_source": "https://www2.dre.ca.gov/lookup",
+    "market": "Leesburg; no verified real estate market found",
+    "voiceOfClient": ("Practical, safety-minded and outdoorsy. Important verification note: this is not "
+                      "a verified real estate agent. Avoid claiming real estate credentials."),
+    "colors": ["#FFD400", "#111111"], "fonts": ["Oswald", "Open Sans"],
+    "instagram": "https://www.instagram.com/peril_adventures/",
+}, facts)
+ok("another person's brokerage, licence, phone and market are not taken",
+   other["company"] == "" and other["license"] == "" and other["phone"] == "" and other["market"] == "", other)
+ok("  ...the agent's own name still comes from the account", other["agent"] == "Jamie C", other["agent"])
+ok("  ...style from their own brand survives",
+   bool(other["palette"]) and other["fonts"] == ["Oswald", "Open Sans"] and "outdoorsy" in other["voiceOfClient"],
+   other["voiceOfClient"])
+ok("  ...and the reason is a note, never the Voice of the client",
+   "verification note" not in other["voiceOfClient"]
+   and "left blank" in (other.get("note") or ""), other.get("note"))
+caution = bi.assemble({**FOUND, "voiceOfClient": "Warm, local and practical. Important verification note: "
+                       "avoid claiming real estate credentials or listing a licence number."}, facts)
+ok("  ...a caution the model wrote becomes a note too",
+   "verification note" not in caution["voiceOfClient"] and "verification note" in (caution.get("note") or ""),
+   caution.get("note"))
+ok("an Instagram link is stored as a handle, not a link",
+   bi.assemble({**FOUND, "instagram": "https://www.instagram.com/jamiecarterhomes?igsh=1"}, facts)["instagram"]
+   == "jamiecarterhomes")
+ok("a licence read off a profile page is not a licence",
+   bi.assemble({**FOUND, "license_source": "https://www.sothebysrealty.com/shastasir/agents"}, facts)["license"] == "")
+ok("a market written as a sentence says nothing",
+   bi.assemble({**FOUND, "market": "no verified real estate market found"}, facts)["market"] == "")
 
 print("Their edits survive Research again")
 saved = dict(kit)
