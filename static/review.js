@@ -126,7 +126,9 @@ async function hydrateReviewItems(r){
 function reviewAdItem(a){
  if(!a||a.boost_id==null)return null;
  const images=(Array.isArray(a.images)?a.images:[]).filter(Boolean).slice(0,6);
- const isVideo=String(a.format||'')==='video'||String(a.kind||'')==='video';
+ // format is what the ad actually is; kind is the legacy column that a phantom video slot once
+ // wrote as "video" on a photo campaign. Only a real video ad drops the carousel images.
+ const isVideo=String(a.format||'')==='video';
  const hooks=(Array.isArray(a.hooks)?a.hooks:[]).map(h=>({hook:h.hook||'',headline:h.headline||'',primaryText:h.primary_text||'',image45:h.image_45||'',image916:h.image_916||''}));
  return {id:'ad',day:1,title:isVideo?'Video ad':'Photo carousel ad',kind:'Meta ad',
   adType:isVideo?'video':'carousel',caption:a.primary_text||'',headline:a.headline||'',
