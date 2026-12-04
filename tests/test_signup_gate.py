@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.core.config import settings  # noqa: E402
 from app.main import app  # noqa: E402
-from app.services.access import parse_allowlist, signup_block_reason  # noqa: E402
+from app.services.access import gate_state, parse_allowlist, signup_block_reason  # noqa: E402
 
 # The suite reuses this repo's dev database, which may predate a column the User model now
 # maps. Startup does this in the running app; a bare TestClient does not fire startup.
@@ -47,8 +47,21 @@ check("code comparison tolerates surrounding spaces",
       signup_block_reason("partner@example.com", "  s3cret ", None, "s3cret") is None)
 check("the refusal explains what to do",
       "private beta" in (signup_block_reason("x@example.com", None, "", "s3cret") or "").lower())
+# ADMIN_EMAILS is a pass for the operators, never the thing that shuts the door: a deploy with
+# only its operator list set is open signup, which is what clearing SIGNUP_CODE has to mean.
+check("operators alone do not gate signup", signup_block_reason("stranger@example.com", None, "", "", "owner@example.com") is None)
+check("an operator is always let in", signup_block_reason("owner@example.com", None, "", "s3cret", "owner@example.com") is None)
+check("an allowlist-only gate still stops a stranger",
+      signup_block_reason("stranger@example.com", None, "owner@example.com", "", "owner@example.com") is not None)
 check("the allowlist parser accepts commas, spaces and semicolons",
       parse_allowlist("a@x.com, b@x.com; c@x.com\nd@x.com") == {"a@x.com", "b@x.com", "c@x.com", "d@x.com"})
+
+# ---- what the sign-up screen is told -------------------------------------------------
+# The page injects this at load. Only a code gate shows the invite-code box: an allowlist
+# gate refuses a stranger with "reply to the invitation", so a code box there is a dead end.
+check("open signup tells the page there is no gate", gate_state("", "") == {"gated": False, "code_required": False})
+check("an allowlist-only gate asks for no code", gate_state("dan@example.com", "") == {"gated": True, "code_required": False})
+check("a code gate asks for the code", gate_state("", "s3cret") == {"gated": True, "code_required": True})
 
 # ---- through the real endpoint -------------------------------------------------------
 # TestClient without a context manager does not run startup, so the idempotent column pass
@@ -110,8 +123,15 @@ try:
     finally:
         db.close()
 
-    check("robots.txt keeps the beta out of search",
+    # Search-engine visibility is its own switch now: opening signup is not a launch.
+    check("robots.txt stays closed while the site is in live testing",
           client.get("/robots.txt").text.strip().endswith("Disallow: /"), client.get("/robots.txt").text)
+
+    # The sign-up form reads this flag at load; with the gate on it has to ask for the code.
+    page = client.get("/")
+    check("a gated page tells the browser to ask for the code",
+          "window.RESMARA_SIGNUP" in page.text and '"code_required": true' in page.text,
+          page.text[:200])
 finally:
     settings.SIGNUP_EMAILS, settings.SIGNUP_CODE, settings.ADMIN_EMAILS = before
 
@@ -125,8 +145,17 @@ finally:
     finally:
         db.close()
 
-check("robots.txt opens up again when the gate is off",
-      client.get("/robots.txt").text.strip().endswith("Allow: /"), client.get("/robots.txt").text)
+check("open signup does not by itself invite search engines",
+      client.get("/robots.txt").text.strip().endswith("Disallow: /"), client.get("/robots.txt").text)
+was_indexable = settings.INDEXABLE
+try:
+    settings.INDEXABLE = True
+    check("launch flips robots.txt to Allow",
+          client.get("/robots.txt").text.strip().endswith("Allow: /"), client.get("/robots.txt").text)
+finally:
+    settings.INDEXABLE = was_indexable
+check("an open page ships no invite-code prompt",
+      '"code_required": false' in client.get("/").text, client.get("/").text[:200])
 
 print()
 if FAILS:

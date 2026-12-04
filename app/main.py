@@ -5,6 +5,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api import api_router
 from app.core.config import settings
 import mimetypes
+import json
 import os
 import re
 
@@ -177,10 +178,13 @@ def version():
 
 @app.get("/robots.txt", include_in_schema=False)
 def robots():
-    """A testing site should not be indexed. Remove this once the beta gate comes off."""
-    if settings.SIGNUP_EMAILS or settings.SIGNUP_CODE:
-        return Response(content="User-agent: *\nDisallow: /\n", media_type="text/plain")
-    return Response(content="User-agent: *\nAllow: /\n", media_type="text/plain")
+    """A site in live testing should not be indexed, whatever the signup gate says.
+
+    The gate and search-engine visibility are two decisions: opening signup so a new account
+    can be tested is not a launch, so indexing is its own switch (RESMARA_INDEXABLE)."""
+    if settings.INDEXABLE:
+        return Response(content="User-agent: *\nAllow: /\n", media_type="text/plain")
+    return Response(content="User-agent: *\nDisallow: /\n", media_type="text/plain")
 
 # Serve static frontend at root (after API routes)
 if os.path.isdir("static"):
@@ -207,6 +211,14 @@ if os.path.isdir("static"):
             page = fh.read()
         stamp = _asset_stamp()
         page = _ASSET_REF.sub(lambda m: '%s="%s?v=%s"' % (m.group(1), m.group(2), stamp), page)
+        # Whether this deploy asks for a beta invite code, injected into the page itself. The
+        # sign-up form is built on a click, sometimes before any request has come back, so a
+        # fetch for this flag could race the form and leave a gated deploy with no field to
+        # type the code into. Nothing here is secret: it says a gate exists, never the code.
+        from app.services.access import gate_state
+        gate = gate_state(settings.SIGNUP_EMAILS, settings.SIGNUP_CODE)
+        payload = json.dumps(gate).replace("</", "<\\/")
+        page = page.replace("</head>", "<script>window.RESMARA_SIGNUP=%s</script></head>" % payload, 1)
         return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
 
     @app.get("/", include_in_schema=False)

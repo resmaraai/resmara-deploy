@@ -90,6 +90,16 @@ const run = code => vm.runInContext(code, ctx);
 // this test is about the state the dashboard is given, so the drawing itself is stubbed.
 run('dashboard = function () {};');
 
+// ---- 0. the invite-code box follows the server's gate --------------------
+console.log('\n[the invite code box only exists while the server asks for one]');
+ok('open signup renders no invite field', run("inviteField('name=\"inviteCode\"')") === '');
+run('window.RESMARA_SIGNUP = {gated: true, code_required: false};');
+ok('an allowlist-only gate renders no code box', run("inviteField('id=\"fbInvite\"')") === '');
+run('window.RESMARA_SIGNUP = {gated: true, code_required: true};');
+const box = run("inviteField('name=\"inviteCode\"')");
+ok('a code gate brings the box back', /name="inviteCode"/.test(box) && /invite code/i.test(box), box);
+run('delete window.RESMARA_SIGNUP;');
+
 // ---- 1. the samples -------------------------------------------------------
 console.log('\n[the samples are Oakridge and Willow, and only those]');
 const addresses = run('examples.map(e => e.address)');

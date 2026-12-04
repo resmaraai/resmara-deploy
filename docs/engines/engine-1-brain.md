@@ -65,8 +65,10 @@ All of these, quietly, without slowing a real person down:
 3. **Limits on tries:** too many sign-ups from one place and it waits.
 4. **Beta invite code (optional switch).** While it's on, sign-up asks for a code we hand out
    (for example to Founding Agents or a coach's group). No code, no account. Turn it off for
-   public launch. *Already built on the server (`RESMARA_SIGNUP_CODE`); needs the sign-up screen
-   to show the field when it's on.*
+   public launch. *Built end to end (`RESMARA_SIGNUP_CODE` + `RESMARA_SIGNUP_EMAILS`): the server
+   injects the gate into the page as `window.RESMARA_SIGNUP`, and the sign-up screen shows the
+   invite-code box only when a code is what gets you in — so opening signup for live testing is
+   clearing the two env vars, not touching the front end.*
 5. **No campaign without a card and a real Facebook login.** A bot can't spend money or post,
    because a campaign needs a confirmed card and a real Meta connection.
 

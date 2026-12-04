@@ -43,8 +43,13 @@ class Settings(BaseSettings):
     # Private beta: the site is on a public domain before launch, so creating an account is
     # gated. Either the address is on the allowlist, or the caller knows SIGNUP_CODE. Both
     # unset = open signup (local development and tests). See app/services/access.py.
+    # ADMIN_EMAILS is a pass for the operators only — it never gates anyone else out.
     SIGNUP_EMAILS: str = os.getenv("RESMARA_SIGNUP_EMAILS", "")
     SIGNUP_CODE: str = os.getenv("RESMARA_SIGNUP_CODE", "")
+
+    # Search engines. Off until launch: an open signup (live testing) is not the same as
+    # wanting a half-built product indexed, and robots.txt used to ride on the beta gate.
+    INDEXABLE: bool = os.getenv("RESMARA_INDEXABLE", "").lower() in ("1", "true", "yes")
 
     # Owners. An address here can always sign up (no invite code) and comes out of
     # registration as an operator, and an existing account on this list is promoted at

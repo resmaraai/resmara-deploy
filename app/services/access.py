@@ -29,6 +29,19 @@ def parse_allowlist(raw: str | None) -> set[str]:
     return out
 
 
+def gate_state(allowlist: str | None, expected_code: str | None) -> dict:
+    """The two facts the sign-up screen needs, for the page to inject at load.
+
+    ``gated`` is "this deploy will not create an account for a stranger"; ``code_required``
+    is the narrower "and a code is what gets them in", which is the only case where the
+    invite-code field is worth showing. Both unset = open signup, so the form has no field
+    to fill and nothing to explain.
+    """
+    code = (expected_code or "").strip()
+    invited = bool(parse_allowlist(allowlist))
+    return {"gated": bool(code or invited), "code_required": bool(code)}
+
+
 def signup_block_reason(email: str, invite_code: str | None, allowlist: str | None,
                         expected_code: str | None, admins: str | None = None) -> str | None:
     """None when this signup may proceed, otherwise the message to show the person.
@@ -37,20 +50,23 @@ def signup_block_reason(email: str, invite_code: str | None, allowlist: str | No
     a fresh environment usable. An allowlisted address skips the code entirely, so losing the
     code does not lock the owners out of their own product. Owners (ADMIN_EMAILS) are always
     allowed: locking the operator out of their own signup page is never the right answer.
+    ADMIN_EMAILS is an exception list, not a gate: a deploy that lists only its operators is
+    still open signup for everyone else, so clearing SIGNUP_CODE really does open the door.
     """
     who = (email or "").strip().lower()
-    allowed = parse_allowlist(allowlist) | parse_allowlist(admins)
+    invited = parse_allowlist(allowlist)
+    owners = parse_allowlist(admins)
     code = (expected_code or "").strip()
 
-    if allowed and who in allowed:
+    if who in invited or who in owners:
         return None
-    if not allowed and not code:
+    if not invited and not code:
         return None
     if code:
         given = (invite_code or "").strip()
         if given and hmac.compare_digest(given, code):
             return None
-        if allowed:
+        if invited:
             return ("Resmara is in private beta. Sign up with an invited address, or enter the "
                     "invite code you were sent.")
         return "Resmara is in private beta. Enter the invite code you were sent."
