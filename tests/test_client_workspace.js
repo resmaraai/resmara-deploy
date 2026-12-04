@@ -314,10 +314,11 @@ async function after(promiseDelay) {
   ok('the marketing tips box starts unticked (pre-ticked consent is illegal in Utah and New York)',
      /id="fbTips"(?![^>]*checked)/.test(markup));
   const homeStyles = fs.readFileSync(path.join(__dirname, '..', 'static', 'homepage.css'), 'utf8');
+  const onboarding = fs.readFileSync(path.join(__dirname, '..', 'static', 'onboarding.js'), 'utf8');
   ok('the dashboard tour waits beside the page, not on top of it',
-     /document\.body\.classList\.add\('tour-open'\)/.test(markup) &&
-     /body\.tour-open #content\{margin-right/.test(homeStyles) &&
-     /document\.body\.classList\.remove\('tour-open'\)/.test(markup));
+     [markup, onboarding].every(src => /document\.body\.classList\.add\('tour-open'\)/.test(src) &&
+                                        /document\.body\.classList\.remove\('tour-open'\)/.test(src)) &&
+     /body\.tour-open #content\{margin-right/.test(homeStyles));
   ok('My Brand carries a visible Start over control',
      /class="mb-research mb-startover"[^>]*onclick="brandStartOver\(\)"[^>]*>Start over</.test(markup));
   ok('the sign-in / sign-up password box carries the control',
