@@ -394,7 +394,7 @@ state.name=u.name||state.name;state.email=u.email;state.clientSignedIn=true;stat
 if(window.RM&&RM.isLoggedIn()&&RM.brandProfile)RM.brandProfile().then(remote=>{
  if(!remote||!Object.keys(remote).length)return;
  if(state.brand&&Object.keys(state.brand).length)return;
- state.brand={...remote};
+ state.brand={...remote};state.brandOwner=String(state.email||'').trim().toLowerCase();
  if(remote.brokerage&&!state.company)state.company=remote.brokerage;
  if(remote.agent&&!state.name)state.name=remote.agent;
  persist();if(view==='brand')myBrand();

@@ -172,6 +172,17 @@ function clearAccountWorkspace(){
  state.campaigns=[];state.leads={};state.reviews={};state.brand={};state.supportUnread=0;state.hiddenSamples=[];
  state.priorDemos=[];state.firstRun=false;state.tourDone=false;state.metaRequired=false;state.connected=false;
  state.company='';state.email='';state.isAdmin=false;
+ // The logo and headshot are this browser's copy of a person's images; a kit that came from the
+ // brand engine is not this account's draft either. Both go with the workspace.
+ state.brandMedia={};delete state.brandOwner;
+}
+// A kit the engine researched belongs to the account it was researched FOR: research only ever
+// runs behind a sign-in, so engine provenance (sources / researched / a finished build) means an
+// account's kit, never a draft typed on the sign-up form. Re-registering an address must not
+// inherit it - that is how a deleted test account's "Dustin Foster" brand came back on a fresh
+// sign-up and got saved onto the new account as if the agent had typed it.
+function brandIsAnAccountsKit(brand){
+ return !!(brand&&(brand.sources||brand.researched||brand.build));
 }
 function signOutDemo(){clearAccountWorkspace();if(window.RM&&RM.logout)RM.logout();state.name='';state.clientSignedIn=false;persist();home();window.scrollTo(0,0)}
 // Show what was typed into a password box. Chrome's own reveal is not available on every
@@ -373,6 +384,11 @@ function submitTestClient(form,creating){
  // person: they get their own empty workspace and the two samples, never the last account's.
  const priorOwner=String(state.email||'').trim().toLowerCase();
  if(priorOwner&&priorOwner!==email)clearAccountWorkspace();
+ // A brand-new account starts with no kit on the server, so an engine-researched kit sitting in
+ // this browser cannot be its own: it is the previous account's (this address re-registered after
+ // the account was closed, or a stale test kit). Drop it; a brand typed into the sign-up form has
+ // no engine provenance and still carries over, which is the case that was worth keeping.
+ if(creating&&brandIsAnAccountsKit(state.brand)){state={...state,brand:{},brandMedia:{}};delete state.brandOwner;}
  if(creating&&!name){status.textContent='Enter your name.';return}
  // The clickwrap (Terms, section 1): no account without the unchecked-by-default box ticked.
  if(creating&&form.elements.agreeTerms&&!form.elements.agreeTerms.checked){status.textContent='Please agree to the Terms of Service and Privacy Policy to create your account.';return}
@@ -631,7 +647,7 @@ function pushBrandToAccount(brand,name,company){
  // The brokerage is held as state.company in this app but belongs to the profile: without
  // it a restored profile has no brokerage line on the creative.
  if(company&&!payload.brokerage)payload.brokerage=company;
- return RM.saveBrandProfile(payload).then(()=>true).catch(()=>false);
+ return RM.saveBrandProfile(payload).then(()=>{state.brandOwner=String(state.email||'').trim().toLowerCase();return true}).catch(()=>false);
 }
 function saveBrandBasics(event,form){
  event.preventDefault();

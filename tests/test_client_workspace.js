@@ -102,23 +102,26 @@ ok('no other addresses sneaked in',
 
 // ---- 2. a different person signing in ------------------------------------
 console.log('\n[a different account on this browser starts clean]');
-function signInAs(email, priorEmail, campaigns) {
+function signInAs(email, priorEmail, campaigns, extra) {
+  const opts = extra || {};
   const prior = priorEmail || 'previous.owner@example.com';
   const rows = campaigns || [{ address: '892 Coggins Street Redding CA', boostId: 11, live: true }];
   run(`state = ${JSON.stringify({ name: 'Previous Person', email: prior, clientSignedIn: true,
-        campaigns: rows, leads: { x: 1 }, brand: { agent: 'Someone Else' }, reviews: { r: 1 },
+        campaigns: rows, leads: { x: 1 }, brand: opts.brand || { agent: 'Someone Else' },
+        brandMedia: opts.brandMedia || {}, reviews: { r: 1 },
         hiddenSamples: ['1248 Oakridge Drive'] })}`);
   const form = makeEl('form');
   form.elements = {
     clientEmail: { value: email }, clientPassword: { value: 'Password123' },
     firstName: { value: 'New' }, lastName: { value: 'Client' }, inviteCode: { value: '' },
+    agreeTerms: { checked: true },
   };
   form.querySelector = () => makeEl('p');
   sandbox.RM.register = () => Promise.resolve({ id: 99, email, name: 'New Client' });
   sandbox.RM.login = () => Promise.resolve({ access_token: 'tok', name: 'New Client' });
   sandbox.RM.setToken = () => 'tok';
-  sandbox.RM.brandProfile = () => Promise.resolve({});
-  sandbox.submitTestClient(form, false);
+  sandbox.RM.brandProfile = () => Promise.resolve(opts.serverBrand || {});
+  sandbox.submitTestClient(form, !!opts.creating);
   return email;
 }
 
@@ -139,6 +142,28 @@ async function after(promiseDelay) {
   ok('no inherited brand', !Object.keys(s1.brand || {}).length, JSON.stringify(s1.brand));
   ok('a hidden sample is not inherited', !(s1.hiddenSamples || []).length, JSON.stringify(s1.hiddenSamples));
 
+  // ---- 2b. re-registering an address does not inherit the closed account's kit ----
+  // An engine-researched kit only ever exists behind a sign-in, so it belongs to the account it
+  // was built for. A deleted test account's kit (a client's name, licence and phone) came back on
+  // the fresh sign-up and the form then saved it onto the new account as the agent's own typing.
+  console.log('\n[a re-registered address does not inherit the closed account\'s kit]');
+  const kit = { agent: 'Dustin Foster', license: '01709563', website: 'https://dustinfoster.com/',
+                sources: [['Instagram', '@dustinfosterrealtor']], researched: '4 Dec 2026',
+                build: { status: 'done', reason: 'research_again' } };
+  signInAs('closed.account@example.com', 'closed.account@example.com', null,
+           { brand: kit, brandMedia: { 'logo-1': 'data:image/png;base64,AA' }, creating: true });
+  const s2b = await after(30);
+  ok('the previous account\'s kit is not carried into the new account',
+     !Object.keys(s2b.brand || {}).length, JSON.stringify(s2b.brand));
+  ok('nor its logo/headshot', !Object.keys(s2b.brandMedia || {}).length, JSON.stringify(s2b.brandMedia));
+
+  // A brand typed on the sign-up form (no engine provenance) is still the new account's.
+  signInAs('draft.brand@example.com', 'draft.brand@example.com', null,
+           { brand: { agent: 'Hand Typed', license: '123' }, creating: true });
+  const s2c = await after(30);
+  ok('a hand-typed brand still carries into the new account',
+     String((s2c.brand || {}).agent) === 'Hand Typed', JSON.stringify(s2c.brand));
+
   // ---- 3. the same person signing back in keeps their own draft -----------
   console.log('\n[the same person signing back in keeps the local draft]');
   signInAs('new.client@example.com', 'new.client@example.com', [{ address: '7 Local Draft Way', live: false }]);
@@ -148,13 +173,14 @@ async function after(promiseDelay) {
 
   // ---- 4. signing out empties the browser's copy -------------------------
   console.log('\n[signing out ends the workspace in this browser]');
-  run(`state = {...state, campaigns:[{address:'892 Coggins Street Redding CA', boostId:11}], leads:{x:1}, brand:{agent:'A'}}`);
+  run(`state = {...state, campaigns:[{address:'892 Coggins Street Redding CA', boostId:11}], leads:{x:1}, brand:{agent:'A'}, brandMedia:{'logo-1':'data:image/png;base64,AA'}}`);
   run('signOutDemo()');
   const s3 = run('state');
   ok('campaigns gone', !(s3.campaigns || []).length, JSON.stringify(s3.campaigns));
   ok('leads gone', !Object.keys(s3.leads || {}).length, JSON.stringify(s3.leads));
   ok('brand gone', !Object.keys(s3.brand || {}).length, JSON.stringify(s3.brand));
   ok('email forgotten', !s3.email, String(s3.email));
+  ok('the logo/headshot copy goes too', !Object.keys(s3.brandMedia || {}).length, JSON.stringify(s3.brandMedia));
   ok('not signed in', s3.clientSignedIn === false, String(s3.clientSignedIn));
   ok('the session token was dropped', logoutCalls > 0, String(logoutCalls));
   ok('stored workspace has no campaigns',
