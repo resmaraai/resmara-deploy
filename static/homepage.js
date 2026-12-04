@@ -184,6 +184,22 @@ function clearAccountWorkspace(){
 function brandIsAnAccountsKit(brand){
  return !!(brand&&(brand.sources||brand.researched||brand.build));
 }
+// Who is this browser actually signed in as? The session wins over the copy kept here: a
+// different account - or a browser whose owner was forgotten when an account was closed - must
+// not open on the last person's campaigns, brand or logo. The password door reconciles in
+// submitTestClient; the Facebook return trip never reloads the page, so it calls this instead.
+async function reconcileSession(){
+ if(!(window.RM&&RM.me&&RM.isLoggedIn&&RM.isLoggedIn()))return null;
+ let me=null;
+ try{me=await RM.me()}catch(e){return null}
+ if(!me||typeof me!=='object')return null;
+ const now=String(me.email||'').trim().toLowerCase();
+ const prior=String(state.email||'').trim().toLowerCase();
+ if(now&&prior!==now)clearAccountWorkspace();
+ state.email=now||state.email;state.name=me.name||state.name;state.isAdmin=!!me.is_admin;
+ persist();
+ return me;
+}
 function signOutDemo(){clearAccountWorkspace();if(window.RM&&RM.logout)RM.logout();state.name='';state.clientSignedIn=false;persist();home();window.scrollTo(0,0)}
 // Show what was typed into a password box. Chrome's own reveal is not available on every
 // browser and does not exist inside the app's modal, so the form carries its own control.
@@ -279,10 +295,16 @@ async function fbReturn() {
   show(`<span class="eyebrow">SIGNING YOU IN</span><h2>Just a moment…</h2><p>Facebook said yes. Resmara is opening your account.</p>`);
   try {
    const reply = await RM.facebookExchange(query.get('ticket') || '');
+   // The return trip is a page without a reload, so the boot-time reconciliation never ran: the
+   // browser kept the previous owner's campaigns (and brand) and a new Facebook account opened on
+   // them. Adam signed up and was shown the closed account's 892 Coggins campaign. Ask the session
+   // who it is before anything paints, and let the server own the campaign list.
+   await reconcileSession();
    state.clientSignedIn = true; state.firstRun = true; persist();
    if (reply && reply.needs_email) { fbAskEmail(); return true; }
    if (modal.open) modal.close();
    metaGateOnLogin();
+   if (typeof syncLiveCampaigns === 'function') syncLiveCampaigns();
   } catch (err) { fbLoginFailed((err && err.message) || 'Signing in did not finish.'); }
   return true;
  }
@@ -320,10 +342,12 @@ function fbReactivatePrompt(ticket) {
 async function fbReactivate(ticket) {
  try {
   const reply = await RM.facebookReactivate(ticket);
+  await reconcileSession();
   state.clientSignedIn = true; persist();
   if (reply && reply.needs_email) { fbAskEmail(); return; }
   if (modal.open) modal.close();
   metaGateOnLogin();
+  if (typeof syncLiveCampaigns === 'function') syncLiveCampaigns();
  } catch (err) { fbLoginFailed((err && err.message) || 'Reactivating did not finish.'); }
 }
 

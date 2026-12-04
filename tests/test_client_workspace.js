@@ -219,6 +219,31 @@ async function after(promiseDelay) {
   ok('the stored workspace is empty as well',
      !Object.keys(JSON.parse(store.resmara || '{}').brand || {}).length, store.resmara.slice(0, 120));
 
+  // ---- 4c. the Facebook return trip reconciles with the session -----------
+  // The Facebook door comes back to a page that never reloads, so the boot-time check never ran
+  // and a new Facebook account opened on the previous owner's campaigns (Adam's new account
+  // showed the closed account's 892 Coggins campaign).
+  console.log('\n[the Facebook return trip drops the previous owner\'s workspace]');
+  sandbox.RM.me = () => Promise.resolve({ email: 'adam@new.example', name: 'Adam French' });
+  run(`state = {...state, email: 'old.owner@example.com', clientSignedIn: true,
+        campaigns: [{ address: '892 Coggins Street, Redding, CA 96003', boostId: 41, live: true }],
+        brand: { agent: 'Previous Person' }, brandMedia: { 'logo-1': 'data:x' }}`);
+  run('reconcileSession()');
+  const s4d = await after(30);
+  ok('the session\'s email is the one the page keeps', s4d.email === 'adam@new.example', String(s4d.email));
+  ok('the previous owner\'s campaigns are gone', !(s4d.campaigns || []).length, JSON.stringify(s4d.campaigns));
+  ok('so is their brand and logo',
+     !Object.keys(s4d.brand || {}).length && !Object.keys(s4d.brandMedia || {}).length,
+     JSON.stringify({ brand: s4d.brand, media: s4d.brandMedia }));
+
+  // The same person coming back keeps their own draft.
+  sandbox.RM.me = () => Promise.resolve({ email: 'same.person@example.com' });
+  run(`state = {...state, email: 'same.person@example.com', campaigns: [{ address: '7 Local Draft Way' }]}`);
+  run('reconcileSession()');
+  const s4e = await after(30);
+  ok('the same account keeps its local draft',
+     (s4e.campaigns || []).some(c => c.address === '7 Local Draft Way'), JSON.stringify(s4e.campaigns));
+
   // ---- 5. the password can be read back ----------------------------------
   console.log('\n[what was typed into a password box can be seen]');
   const input = makeEl('input');

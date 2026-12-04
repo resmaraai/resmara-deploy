@@ -31,8 +31,12 @@ async function syncLiveCampaigns(){
   // phone, or by the team) used to stay on the list forever and could never be removed from it.
   // Anything the account no longer owns goes; local drafts have no boost id and are kept.
   const owned=new Set(list.map(b=>b&&b.id!=null?String(b.id):'').filter(Boolean));
-  state.campaigns=state.campaigns.filter(c=>{const id=campaignBoostId(c);return id==null||owned.has(String(id))});
+  // The signature is taken BEFORE the prune: a card that only existed in this browser's copy is
+  // exactly the change that has to repaint the page. Taken after the prune, a list of foreign
+  // cards pruned to nothing looked unchanged next to the server's empty list and stayed on screen
+  // (Adam's new account opened on the previous account's 892 Coggins campaign).
   const before=signature(state.campaigns);
+  state.campaigns=state.campaigns.filter(c=>{const id=campaignBoostId(c);return id==null||owned.has(String(id))});
   list.forEach(b=>{
    if(!b||b.id==null)return;
    const card={address:b.address,area:(b.campaign_days||14)+'-day campaign · $'+Number(b.ad_budget_usd||0).toFixed(0)+'/day',status:liveStatusLabel(b),boostId:b.id,live:true,day:0,hidden:b.hidden===true,posts_total:b.posts_total||0,posts_approved:b.posts_approved||0,posts_published:b.posts_published||0,url:'',media:'',image:b.image||undefined,budget:'$'+Number(b.ad_budget_usd||0).toFixed(0)+'/day',until_sold:b.until_sold===true,until_sold_at:b.until_sold_at||null,new_leads:b.new_leads||0,launched_at:b.launched_at||null,go_live_date:b.go_live_date||null,start:b.go_live_date||null,stage:b.stage||null,locked:b.locked===true,
