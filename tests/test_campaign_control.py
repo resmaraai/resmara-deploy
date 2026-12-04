@@ -176,6 +176,20 @@ check("  ...and stored with the moment it was confirmed",
       f"{saved.budget_confirmed_at} {saved.destination_url}")
 db.close()
 
+# The video the agent uploaded (or pasted as an external link) has to live on the boost: the build
+# and the ad read it from there, and before this it existed only in the browser's review state.
+resp = client.patch(f"/api/boosts/{boost['id']}/launch-details", headers=agent,
+                    json={"video_url": "https://cdn.example.com/tour.mp4"})
+check("an uploaded or linked video is accepted", resp.status_code == 200, resp.text[:200])
+db = SessionLocal()
+saved = db.query(Boost).filter(Boost.id == boost["id"]).first()
+check("  ...and stored on the campaign", saved.video_url == "https://cdn.example.com/tour.mp4",
+      str(saved.video_url))
+db.close()
+resp = client.patch(f"/api/boosts/{boost['id']}/launch-details", headers=agent,
+                    json={"video_url": "not a url"})
+check("a video that is not a URL is refused", resp.status_code == 422, resp.text[:200])
+
 # --------------------------------------------------------------------------- pause / resume
 print("\n=== 2. pause stops delivery and gives the days back ===")
 attach_live_ad(boost["id"])

@@ -274,17 +274,20 @@ async function after(promiseDelay) {
   ok('an uploaded logo still wins over the researched one', run('brandKitData()').logo === 'data:image/png;base64,AAA');
 
   // ---- 6b. required vs optional on My Brand ------------------------------
-  console.log('\n[the six required facts are marked; the rest can say they do not have it]');
+  console.log('\n[the five required facts are marked; brokerage and the rest can say they do not have it]');
   run(`state = ${JSON.stringify({ name: 'Daniel Lee', clientSignedIn: true, brand: {
         agent: 'Daniel Lee', email: 'dan@example.com', phone: '530-555-0101', company: 'Shasta SIR',
         license: '02123456', instagram: 'jamiecarterhomes', website: '', build: { status: 'done' }, missing: [] } })}`);
   const kitHtml = run('brandKitSections(brandKitData())');
-  ok('exactly six fields are marked Required', (kitHtml.match(/class="mb-field req"/g) || []).length === 6,
+  ok('exactly five fields are marked Required', (kitHtml.match(/class="mb-field req"/g) || []).length === 5,
      String((kitHtml.match(/class="mb-field req"/g) || []).length));
-  ok('  ...and each is required in the browser too', (kitHtml.match(/ required>/g) || []).length === 6,
+  ok('  ...and each is required in the browser too', (kitHtml.match(/ required>/g) || []).length === 5,
      String((kitHtml.match(/ required>/g) || []).length));
-  ok('the required six are name, phone, email, Instagram, brokerage and license',
-     ['agent', 'phone', 'email', 'instagramLink', 'company', 'license'].every(n => new RegExp(`name="${n}"[^>]* required`).test(kitHtml)));
+  ok('the required five are name, phone, email, Instagram and license',
+     ['agent', 'phone', 'email', 'instagramLink', 'license'].every(n => new RegExp(`name="${n}"[^>]* required`).test(kitHtml)));
+  ok('the brokerage is optional: an independent agent ticks "I’m independent"',
+     /name="noBrokerage"/.test(kitHtml) && /I’m independent \(no brokerage\)/.test(kitHtml) &&
+     !/name="company"[^>]* required/.test(kitHtml));
   ok('Instagram cannot be declined (a campaign posts there)',
      !/name="noInstagram"/.test(kitHtml) && /Instagram/.test(kitHtml));
   ok('the website is optional and can be answered "I don’t have a website"',
@@ -306,8 +309,15 @@ async function after(promiseDelay) {
   ok('My Brand waits, blurred, while the kit is still building',
      /function brandBuildWatch/.test(markup) && /function brandBuilding/.test(markup) &&
      /#content\.mb-waiting form\.mb\{filter:blur/.test(styles));
-  ok('saving refuses a kit without the required six',
+  ok('saving refuses a kit without the required five',
      /your broker/.test(markup) && /license number/.test(markup) && /noWebsite/.test(markup));
+  ok('the marketing tips box starts unticked (pre-ticked consent is illegal in Utah and New York)',
+     /id="fbTips"(?![^>]*checked)/.test(markup));
+  const homeStyles = fs.readFileSync(path.join(__dirname, '..', 'static', 'homepage.css'), 'utf8');
+  ok('the dashboard tour waits beside the page, not on top of it',
+     /document\.body\.classList\.add\('tour-open'\)/.test(markup) &&
+     /body\.tour-open #content\{margin-right/.test(homeStyles) &&
+     /document\.body\.classList\.remove\('tour-open'\)/.test(markup));
   ok('My Brand carries a visible Start over control',
      /class="mb-research mb-startover"[^>]*onclick="brandStartOver\(\)"[^>]*>Start over</.test(markup));
   ok('the sign-in / sign-up password box carries the control',
