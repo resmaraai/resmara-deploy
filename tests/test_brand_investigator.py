@@ -129,6 +129,28 @@ ok("what they typed is kept", old.brand.get("brokerage") == "Pat's Own Realty" a
 ok("  ...and the empty fields are filled", old.brand.get("phone") == "530-555-0177")
 ok("  ...and the legal line uses their brokerage", "Pat's Own Realty" in " ".join(old.brand.get("legal") or []), old.brand.get("legal"))
 
+print("A demo account's placeholder kit is replaced, not defended")
+demo = User(email="demo@example.com", hashed_password="x", name="Dustin Foster", facebook_id="fb3",
+            is_test=True,
+            brand={"agent": "Dustin Foster (Test)", "brokerage": "Placeholder Realty",
+                   "license": "000000", "phone": "555-0100"})
+db.add(demo)
+db.commit()
+db.add(MetaConnection(user_id=demo.id, page_name="Demo Page", page_info={"phone": "530-555-0188"},
+                      issues=[], issue_log=[], capabilities={}))
+db.commit()
+llm.llm_available = lambda: False
+asyncio.run(bi.build_for_user(demo.id))
+llm.llm_available = real
+db.expire_all()
+demo = db.query(User).filter(User.id == demo.id).first()
+ok("a test account's pre-filled phone is replaced by the Page's real one",
+   demo.brand.get("phone") == "530-555-0188", demo.brand)
+ok("  ...and the placeholder does not stick as an 'edit'",
+   "phone" not in (demo.brand.get("edited") or []), demo.brand.get("edited"))
+ok("a real account's typed values are still kept", old.brand.get("brokerage") == "Pat's Own Realty",
+   old.brand)
+
 print(f"\n{checks} checks, {failures} failed.")
 if failures:
     raise SystemExit(1)
