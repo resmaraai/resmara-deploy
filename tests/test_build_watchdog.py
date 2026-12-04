@@ -11,6 +11,7 @@ older than this process is marked failed with the true reason, through the norma
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import sys
 import tempfile
@@ -64,9 +65,14 @@ def main() -> int:
         # C: a build this process started — the watchdog must not touch it.
         alive = Boost(user_id=user.id, address="2 Running Rd", tier="standard",
                       campaign_days=14, main_status="Team Review")
-        s.add_all([orphan, finished, alive])
+        # D: paid from a prepaid credit when the process died — the money must come back inside
+        # the event loop (asyncio.run there raises, and the refund was silently lost).
+        paid = Boost(user_id=user.id, address="4 Paid Then Killed Ave", tier="standard",
+                     campaign_days=14, main_status="Team Review",
+                     paid_at=now - timedelta(hours=1), paid_amount_cents=0)
+        s.add_all([orphan, finished, alive, paid])
         s.commit()
-        for b in (orphan, finished, alive):
+        for b in (orphan, finished, alive, paid):
             s.add(Post(boost_id=b.id, day=1, slot=1, caption="a caption", image_url="photo.jpg"))
         s.commit()
 
@@ -83,16 +89,18 @@ def main() -> int:
         event(finished.id, "campaign_built", now - timedelta(minutes=30), {"posts": 14})
         event(alive.id, "build_started", now)
         event(alive.id, "build_progress", now, {"stage": "planning the calendar"})
-        ids = (orphan.id, finished.id, alive.id)
+        event(paid.id, "build_started", now - timedelta(minutes=20))
+        ids = (orphan.id, finished.id, alive.id, paid.id)
     finally:
         s.close()
 
     process_started_at = (now - timedelta(seconds=1)).timestamp()
-    adopted = adopt_orphaned_builds(process_started_at)
+    adopted = asyncio.run(adopt_orphaned_builds(process_started_at))
 
     s = SessionLocal()
     try:
-        check("only the build a previous process left running is adopted", adopted == [ids[0]], str(adopted))
+        check("only the builds a previous process left running are adopted",
+              sorted(adopted) == sorted([ids[0], ids[3]]), str(adopted))
         orphan = s.query(Boost).filter(Boost.id == ids[0]).first()
         finished = s.query(Boost).filter(Boost.id == ids[1]).first()
         alive = s.query(Boost).filter(Boost.id == ids[2]).first()
@@ -120,11 +128,26 @@ def main() -> int:
         check("  ...with its own progress as the newest event",
               (s.query(Event).filter(Event.boost_id == ids[2]).order_by(Event.id.desc()).first()).event_type
               == "build_progress")
+
+        # The bug the first live boot hit: inside the event loop asyncio.run() raises, the refund
+        # never happens and a refund_failed event lands on a campaign nobody charged.
+        paid = s.query(Boost).filter(Boost.id == ids[3]).first()
+        check("a paid build a restart killed is failed too", paid.main_status == "Build failed",
+              paid.main_status)
+        owner = s.query(User).filter(User.id == paid.user_id).first()
+        check("  ...and its prepaid credit is handed back, from inside the event loop",
+              int(owner.campaign_credits or 0) == 1, str(owner.campaign_credits))
+        check("  ...with no refund_failed noise",
+              s.query(Event).filter(Event.event_type == "refund_failed").count() == 0,
+              str([e.payload for e in s.query(Event).filter(Event.event_type == "refund_failed")]))
+        unpaid = s.query(Event).filter(Event.boost_id == ids[0],
+                                       Event.event_type == "refund_failed").count()
+        check("  ...and an unpaid build claims no refund failure either", unpaid == 0, str(unpaid))
     finally:
         s.close()
 
     check("a second startup adopts nothing (no repeat, no double refund)",
-          adopt_orphaned_builds(process_started_at) == [], "second call")
+          asyncio.run(adopt_orphaned_builds(process_started_at)) == [], "second call")
 
     # --- the wiring: the app's own startup runs it -------------------------------------------
     from app.main import app, PROCESS_STARTED_AT, _startup_adopt_orphaned_builds
@@ -146,12 +169,37 @@ def main() -> int:
         late_id = late.id
     finally:
         s.close()
-    _startup_adopt_orphaned_builds()
+    asyncio.run(_startup_adopt_orphaned_builds())
     s = SessionLocal()
     try:
         late = s.query(Boost).filter(Boost.id == late_id).first()
         check("a build a deploy killed is failed by the startup itself, not by a poll",
               late.main_status == "Build failed", late.main_status)
+    finally:
+        s.close()
+
+    # --- a real boot: FastAPI's own startup, inside its own event loop -------------------------
+    s = SessionLocal()
+    try:
+        user_id = s.query(User).order_by(User.id).first().id
+        booted = Boost(user_id=user_id, address="5 Died Before Boot Ave", tier="standard",
+                       campaign_days=14, main_status="Team Review")
+        s.add(booted)
+        s.commit()
+        s.add(Event(user_id=user_id, boost_id=booted.id, event_type="build_started", payload={},
+                    created_at=datetime.now(timezone.utc) - timedelta(minutes=10)))
+        s.commit()
+        booted_id = booted.id
+    finally:
+        s.close()
+    from fastapi.testclient import TestClient
+    with TestClient(app) as client:
+        check("the app still comes up with a dead build to adopt", client.get("/openapi.json").status_code == 200)
+    s = SessionLocal()
+    try:
+        booted = s.query(Boost).filter(Boost.id == booted_id).first()
+        check("  ...and the boot itself fails that build, in the real startup path",
+              booted.main_status == "Build failed", booted.main_status)
     finally:
         s.close()
 

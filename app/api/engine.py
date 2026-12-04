@@ -358,18 +358,36 @@ def _progress(db: Session, user_id: int, boost_id: int, stage: str, **extra):
         db.rollback()
 
 
-def _mark_interrupted(db: Session, boost: Boost, reason: str, user_id: int | None = None):
-    """Say out loud that a build died, once, so the next status read is honest.
-
-    A build that dies is also a build the agent paid for and did not get, so the same call
-    hands the money back (item 16) — once, because the refund leaves the campaign unpaid.
-    """
+def _record_interrupted(db: Session, boost: Boost, reason: str, user_id: int | None = None):
+    """Status and the failure event: the half both callers do, sync or not."""
     boost.main_status = "Build failed"
     uid = user_id or boost.user_id
     if uid:
         _log(db, User(id=uid), boost.id, "error", {"where": "build_campaign", "error": reason})
     db.commit()
+
+
+def _mark_interrupted(db: Session, boost: Boost, reason: str, user_id: int | None = None):
+    """Say out loud that a build died, once, so the next status read is honest.
+
+    A build that dies is also a build the agent paid for and did not get, so the same call
+    hands the money back (item 16) — once, because the refund leaves the campaign unpaid.
+
+    Sync on purpose: the caller is the status endpoint, which FastAPI runs in a worker thread, so
+    `asyncio.run` is safe there. A caller already inside the event loop must use
+    `_mark_interrupted_async` instead — `asyncio.run` refuses to run in a loop, and the refund then
+    fails with a `refund_failed` event on a campaign that was never charged.
+    """
+    _record_interrupted(db, boost, reason, user_id)
     refund = refund_after_failure(db, boost)
+    _tell_agent_and_team(db, boost, reason, refund)
+    return refund
+
+
+async def _mark_interrupted_async(db: Session, boost: Boost, reason: str, user_id: int | None = None):
+    """The same, for a caller that is already running inside the event loop (app startup)."""
+    _record_interrupted(db, boost, reason, user_id)
+    refund = await refund_after_failure_async(db, boost)
     _tell_agent_and_team(db, boost, reason, refund)
     return refund
 
