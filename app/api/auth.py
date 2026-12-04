@@ -319,6 +319,25 @@ async def research_my_brand(background: BackgroundTasks, current_user: User = De
     return {"build": brand["build"]}
 
 
+@router.post("/me/brand/reset")
+async def reset_my_brand(background: BackgroundTasks, current_user: User = Depends(get_current_user),
+                         db: Session = Depends(get_db)):
+    """Start over: drop the kit (including what was recorded as the agent's own edits) and research
+    from scratch.
+
+    "Research again" is deliberately conservative - a field the agent changed survives it. That made
+    a kit which had ever been wrong (a demo/client's name pushed in by the browser, then saved) a
+    kit no button could fix: every field sat in ``edited`` and the merge refused to touch it. This
+    is the door out: the row goes back to empty, so the next build fills every field from the
+    website/Page/socials with nothing defending the old values.
+    """
+    from app.services import brand_investigator as bi
+    current_user.brand = {"build": {"status": "running", "reason": "reset"}}
+    db.commit()
+    background.add_task(bi.build_for_user, current_user.id, reason="reset")
+    return {"build": current_user.brand["build"], "cleared": True}
+
+
 @router.post("/me/brand/from-meta")
 async def build_brand_from_meta(current_user: User = Depends(get_current_user),
                                 db: Session = Depends(get_db)):

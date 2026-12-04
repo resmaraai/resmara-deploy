@@ -82,6 +82,39 @@ check("an oversized profile is refused by name",
 after = client.get("/api/auth/me/brand", headers=auth).json()["brand"]
 check("a refused write leaves the stored profile alone", after == profile, f"{list(after)[:4]}")
 
+# --- "Start over" empties the kit, edits included ---------------------------------
+# Research again keeps what the agent changed, by design. A kit that had ever been wrong (a
+# demo/client's name pushed in by the browser and then saved) therefore could not be repaired by
+# any button: every field sat in `edited` and the merge refused to touch it. This is the door out.
+from app.services import brand_investigator as bi  # noqa: E402
+scheduled = []
+
+
+async def _fake_build(user_id, *, reason="signup"):
+    scheduled.append((user_id, reason))
+
+
+bi.build_for_user = _fake_build
+kit = dict(profile, edited=["agent", "brokerage", "license", "website"],
+           sources=[["Instagram", "@dustinfosterrealtor"]], researched="4 Dec 2026",
+           build={"status": "done", "reason": "research_again"}, legal=["Old line"])
+r = client.put("/api/auth/me/brand", headers=auth, json={"brand": kit})
+stored = client.get("/api/auth/me/brand", headers=auth).json()["brand"]
+check("the wrong kit is stored with its edits pinned", stored.get("agent") == "Dana Agent" and "agent" in (stored.get("edited") or []),
+      str(stored.get("edited")))
+
+r = client.post("/api/auth/me/brand/reset", headers=auth)
+check("start over is accepted", r.status_code == 200 and r.json().get("cleared") is True, f"{r.status_code} {r.text[:120]}")
+check("start over schedules a from-scratch research", scheduled and scheduled[-1][1] == "reset", str(scheduled))
+
+cleared = client.get("/api/auth/me/brand", headers=auth).json()["brand"]
+check("the kit's facts are gone", not any(cleared.get(k) for k in ("agent", "brokerage", "license", "phone", "website", "voice")),
+      str({k: cleared.get(k) for k in ("agent", "brokerage", "license")}))
+check("the pinned edits are gone with them", not cleared.get("edited"), str(cleared.get("edited")))
+check("the old research trail is gone", not cleared.get("sources") and not cleared.get("researched"), str(list(cleared)))
+check("the build is running again", (cleared.get("build") or {}).get("status") == "running", str(cleared.get("build")))
+check("no session, no reset", client.post("/api/auth/me/brand/reset").status_code == 401)
+
 # --- a second account cannot see the first account's profile ----------------------
 r = client.post("/api/auth/register",
                 json={"terms_accepted": True, "email": "second@example.com", "password": "brandtest123", "name": "Other"})

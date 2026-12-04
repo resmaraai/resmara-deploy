@@ -186,6 +186,29 @@ async function after(promiseDelay) {
   ok('stored workspace has no campaigns',
      !(JSON.parse(store.resmara || '{}').campaigns || []).length, store.resmara);
 
+  // ---- 4b. "Start over" empties the kit on both sides ---------------------
+  // Clearing the boxes and pressing Save cannot work: agent name and website are required, and a
+  // save that got through would still leave every field pinned in the server's `edited` list, which
+  // Research again is forbidden to overwrite. Start over empties the row and the browser's copy.
+  console.log('\n[start over clears the kit the browser is showing]');
+  const calls = [];
+  sandbox.RM.request = (url) => {
+    calls.push(url);
+    if (url.indexOf('/brand/reset') !== -1) return Promise.resolve({ cleared: true, build: { status: 'running' } });
+    return Promise.resolve({ build: { status: 'running' }, brand: {} });
+  };
+  run(`state = {...state, email: 'closed.account@example.com', company: 'Relevant Real Estate',
+        brand: { agent: 'Dustin Foster', license: '01709563', sources: [['Instagram', '@x']],
+                 researched: '4 Dec 2026', build: { status: 'done' } },
+        brandMedia: { 'logo-1': 'data:image/png;base64,AA' }}`);
+  run('brandStartOverGo(null)');
+  const s4 = await after(20);
+  ok('the reset endpoint was called', calls.some(u => u.indexOf('/brand/reset') !== -1), JSON.stringify(calls));
+  ok('the kit is gone from the browser', !Object.keys(s4.brand || {}).length, JSON.stringify(s4.brand));
+  ok('the logo/headshot copy is gone too', !Object.keys(s4.brandMedia || {}).length, JSON.stringify(s4.brandMedia));
+  ok('the stored workspace is empty as well',
+     !Object.keys(JSON.parse(store.resmara || '{}').brand || {}).length, store.resmara.slice(0, 120));
+
   // ---- 5. the password can be read back ----------------------------------
   console.log('\n[what was typed into a password box can be seen]');
   const input = makeEl('input');
@@ -203,6 +226,8 @@ async function after(promiseDelay) {
   ok('the button says Show', String(btn.textContent) === 'Show', String(btn.textContent));
 
   const markup = fs.readFileSync(path.join(__dirname, '..', 'static', 'homepage.js'), 'utf8');
+  ok('My Brand carries a visible Start over control',
+     /class="mb-research mb-startover"[^>]*onclick="brandStartOver\(\)"[^>]*>Start over</.test(markup));
   ok('the sign-in / sign-up password box carries the control',
      /clientPassword" type="password"[\s\S]{0,200}class="pw-eye"/.test(markup));
   ok('the reset screen carries it on both boxes',

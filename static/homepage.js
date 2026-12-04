@@ -517,7 +517,7 @@ function myBrand(){
  const k=brandKitData();
  $('#content').innerHTML=`<div class="welcome mb-page-head"><h1>My Brand</h1></div><div class="notice page-intro">This is the brand kit Resmara built from your website, socials and brokerage. Every post and ad follows it, so check it over, fix anything that’s off and save.</div>
  <form class="mb" onsubmit="saveBrandProfile(event,this,false)" oninput="brandMarkDirty()" onchange="brandMarkDirty()">${brandKitSections(k)}<p class="fine" data-brand-error role="alert"></p>
-  <div class="mb-foot"><div class="mb-status"><button class="mb-research" type="button" onclick="brandResearchAgain(this)">Research again</button><span>✓ Researched ${esc(k.researched||'from your website')}</span><span class="mb-unsaved" hidden>Unsaved changes</span></div><button class="campaign-primary">Save my brand</button></div>
+  <div class="mb-foot"><div class="mb-status"><button class="mb-research" type="button" onclick="brandResearchAgain(this)">Research again</button><button class="mb-research mb-startover" type="button" onclick="brandStartOver()" title="Clear this kit and research it again from scratch">Start over</button><span>✓ Researched ${esc(k.researched||'from your website')}</span><span class="mb-unsaved" hidden>Unsaved changes</span></div><button class="campaign-primary">Save my brand</button></div>
  </form>`;
  if(!k.demo&&window.RM&&RM.isLoggedIn&&RM.isLoggedIn())RM.request('/api/me/style-profile').then(p=>{const ul=document.querySelector('[data-learned]');if(ul&&p&&p.lines&&p.lines.length)ul.innerHTML=p.lines.map(l=>'<li>'+esc(l)+'</li>').join('')}).catch(()=>{});
  k.missing.forEach(m=>{const f=document.querySelector('form.mb [name="'+({brokerage:'company'}[m]||m)+'"]');if(f)f.closest('.mb-field')?.classList.add('miss')});
@@ -588,6 +588,37 @@ function brandResearchAgain(btn){
   const until=Date.now()+120000;
   while(Date.now()<until){await new Promise(r=>setTimeout(r,3000));const b=await RM.request('/api/auth/me/brand/build').catch(()=>null);const st=b&&b.build&&b.build.status;if(st==='done'||st==='failed'){if(b.brand){state.brand={...b.brand};if(b.brand.brokerage||b.brand.company)state.company=b.brand.brokerage||b.brand.company;persist()}if(view==='brand')myBrand();toast(st==='done'?'Your brand kit is up to date.':'The research didn’t finish. Your brand kit is unchanged.');return}}
  }).catch(e=>toast((e&&e.message)||'Research didn’t start.')).finally(()=>{if(btn&&btn.isConnected){btn.disabled=false;btn.textContent='Research again'}});
+}
+// Start over clears the kit itself, not just the boxes on this form. Clearing the boxes and
+// pressing Save can never work: the form needs an agent name and a website, and a save that got
+// through would still leave every field in the server's "edited" list, which Research again is
+// forbidden to overwrite. This asks the server to empty the row (edits included) and re-research.
+function brandStartOver(){
+ if(!(window.RM&&RM.isLoggedIn&&RM.isLoggedIn())){toast('Sign in to start your brand kit over.');return}
+ show(`<span class="eyebrow">MY BRAND</span><h2>Start your brand kit over?</h2><p>This clears the name, brokerage, licence, phone, colours, fonts and voice Resmara has on file for you, then researches your website and socials again from scratch. Anything you typed here yourself is cleared too. Your campaigns and photos are not touched.</p><div class="modal-actions"><button type="button" class="nc-cancel" onclick="modal.close()">Keep my brand</button><button type="button" class="campaign-primary" onclick="modal.close();brandStartOverGo(this)">Start over</button></div>`);
+}
+function brandStartOverGo(btn){
+ if(btn){btn.disabled=true;btn.textContent='Clearing…'}
+ RM.request('/api/auth/me/brand/reset',{method:'POST'}).then(async r=>{
+  // The browser's copy is cleared with the account's: a kit left in localStorage would be shown
+  // again (and pushed back on the next save) even though the row behind it is empty.
+  state={...state,brand:{},brandMedia:{},company:''};delete state.brandOwner;
+  window.brandDirty=false;try{localStorage.setItem('resmara',JSON.stringify(state))}catch{}
+  toast("Your brand kit is cleared. Resmara is researching it again — this takes a minute.");
+  if(view==='brand')myBrand();
+  const until=Date.now()+120000;
+  while(Date.now()<until){
+   await new Promise(res=>setTimeout(res,3000));
+   const b=await RM.request('/api/auth/me/brand/build').catch(()=>null);
+   const st=b&&b.build&&b.build.status;
+   if(st==='done'||st==='failed'){
+    if(b.brand){state.brand={...b.brand};if(b.brand.brokerage||b.brand.company)state.company=b.brand.brokerage||b.brand.company;persist()}
+    if(view==='brand')myBrand();
+    toast(st==='done'?'Your brand kit is built again. Check it and save.':'The research didn’t finish. Your kit is empty — run Research again.');
+    return;
+   }
+  }
+ }).catch(e=>{if(btn&&btn.isConnected){btn.disabled=false;btn.textContent='Start over'}toast((e&&e.message)||'The kit could not be cleared.')});
 }
 // Leaving My Brand with unsaved changes asks first. Returns true when it stopped the move.
 let brandAfterSave=null;
@@ -675,6 +706,13 @@ async function saveBrandProfile(event,form,onboarding){
  event.preventDefault();const account=state,fields=form.elements,button=form.querySelector('button:not([type=button])'),error=form.querySelector('[data-brand-error]');
  if(button.disabled)return;button.disabled=true;error.textContent='';
  try{
+  // An emptied kit is not a save: the name box is pre-filled from the account, so look at what the
+  // kit actually holds. Say what to do instead of failing on the first required box - Start over
+  // is the way to clear a kit and have it researched again.
+  const kit=state.brand||{};
+  if(!String(fields.website.value||'').trim()&&(!Object.keys(kit).length||(!kit.build&&!kit.agent&&!kit.website))){
+   throw new Error('Nothing is filled in, so there is nothing to save. Press Start over to research your brand again, or fill in your name and website and save.');
+  }
   const website=normalizeWebLink(fields.website.value),brandLink=normalizeWebLink(fields.brandLink.value);
   if(!website||brandLink===null)throw new Error('Enter a valid website or public profile link, such as www.bap.digital.');
   const name=fields.agent.value.trim(),company=fields.company.value.trim(),market=fields.market.value.trim();
@@ -703,7 +741,12 @@ async function saveBrandProfile(event,form,onboarding){
   const synced=await pushBrandToAccount(brand,name,company);
   window.brandDirty=false;
   if(onboarding)onboard(1);else{const go=brandAfterSave;brandAfterSave=null;myBrand();toast(synced?'Brand saved. New campaigns use it.':'Brand saved in this browser — sign in to keep it on your account.');if(go)go()}
- }catch(e){brandAfterSave=null;error.textContent=e.message}finally{button.disabled=false}
+ }catch(e){brandAfterSave=null;error.textContent=e.message;
+  // The message used to appear in a quiet line at the bottom of a long form, so an empty or
+  // half-filled save looked like a dead button. Say it out loud and put the line on screen.
+  try{error.scrollIntoView({block:'center'})}catch{}
+  toast(e.message||'The brand kit was not saved.');
+ }finally{button.disabled=false}
 }
 function runMetaAudit(scenario){
  show(`<span class="eyebrow">FIRST CAMPAIGN · STEP 3 OF 3</span><h2>Resmara is checking your setup.</h2><div class="audit-track"><span class="robot-avatar" aria-hidden="true"></span></div><p role="status">Checking business access, Page permissions and ad account readiness…</p><p class="fine">Simulated check. No access to your Meta account.</p>`);

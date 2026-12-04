@@ -185,8 +185,8 @@ var HELP_KB = [
     keys: ['brand', 'my look', 'colours', 'colors', 'fonts', 'logo', 'style'],
     a: 'When you log in with Facebook, Resmara looks you up: your Page, Instagram, website, your brokerage and the state license lookup. It builds your brand kit, including a Voice of the client paragraph that every post is written from. Anything it couldn’t find, like a license number, stays blank and is asked for when you start a campaign. Change anything in My Brand.' },
   { id: 'brand-wrong', topic: 'Your brand', q: 'My brand kit is wrong.',
-    keys: ['brand wrong', 'wrong logo', 'wrong colour', 'update brand', 'research again'],
-    a: 'Open My Brand, change anything that’s off and click Save. Research again rebuilds it from your latest pages and keeps the changes you made.' },
+    keys: ['brand wrong', 'wrong logo', 'wrong colour', 'update brand', 'research again', 'start over'],
+    a: 'Open My Brand, change anything that’s off and click Save. Research again rebuilds it from your latest pages and keeps the changes you made. If the kit has the wrong person on it, click Start over: that clears the name, licence, phone and voice on file and researches it again from scratch.' },
 
   // ---- Account & support -----------------------------------------------------------------------
   { id: 'password', topic: 'Your account', q: 'I forgot my password.',
