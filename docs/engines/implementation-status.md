@@ -110,6 +110,11 @@ this machine (a credential, an approval, or a purchase).
 | A listing with no video builds photo-only posts (the video rhythm no longer forces 4-5 empty "Video post" slots and the photo each one reserved) | **Built 1 Dec** (`content_engine._repair_video_mix(has_videos=)`, `plan_rules.validate_plan(has_videos=)`; `tests/test_video_mix_repair.py`) |
 | The build screen can be closed: the bar tracks the request, a step counter reports the engine's stage, and closing it is safe | **Built 1 Dec** (`static/review.js`, `leaveBuildScreen`) |
 | "Your campaign is ready" email once per build; a stopped build emails the agent (never "failure") and files a blocked card on the build room | **Built 1 Dec** (`campaign_emails.ready/incomplete`, `buildroom_sync.flag`; `tests/test_campaign_build_emails.py`) |
+| The campaign page shows its ad: the copy, the three hooks and their 4:5/9:16 graphics | **Built 2 Dec** (`GET /api/boosts/{id}/ad`, `review.js` `hydrateReviewAd`; `tests/test_review_ad.py`) |
+| Three ad hooks use three different photos, never the gallery's first photo three times | **Built 2 Dec** (`content_engine.hook_photo_picker`; `tests/test_media_rules.py`) |
+| The agent's headshot never posts as a listing photo, let alone the main image | **Built 2 Dec** (`content_engine.listing_photos`) |
+| Posts are designed three at a time (17 min for 14 posts, one at a time; `RESMARA_DESIGN_CONCURRENCY`) | **Built 2 Dec** (`design.design_posts`; `tests/test_design_parallel.py`) |
+| A demo account's placeholder brand is replaced by a real investigation; a person's typed values are still kept | **Built 2 Dec** (`brand_investigator.build_for_user`, `is_test`) |
 
 ---
 

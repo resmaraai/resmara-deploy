@@ -413,9 +413,17 @@ async def build_for_user(user_id: int, *, reason: str = "signup") -> Dict[str, A
             return {}
         current = dict(user.brand or {})
         if not (current.get("build") or {}).get("finished") and not current.get("edited"):
-            # A kit the agent typed before the brand engine existed is theirs: every filled field
-            # counts as their own edit, so the first investigation only fills what's empty.
-            current["edited"] = [k for k in KIT_FIELDS if current.get(k) not in (None, "", [], {})]
+            if getattr(user, "is_test", False):
+                # The sample/demo account's kit is placeholder data, not the agent's typing. The
+                # 1 Dec meeting named this as the thing that could mask other failures: the
+                # pre-filled "Dustin Foster" brand kept coming back because the first
+                # investigation treated every filled field as the agent's own edit. On a test
+                # account those values are replaceable, so a real investigation overwrites them.
+                current["edited"] = []
+            else:
+                # A kit the agent typed before the brand engine existed is theirs: every filled
+                # field counts as their own edit, so the first investigation only fills what's empty.
+                current["edited"] = [k for k in KIT_FIELDS if current.get(k) not in (None, "", [], {})]
         current["build"] = {"status": "running", "started": _now().isoformat(), "reason": reason}
         user.brand = current
         db.commit()
