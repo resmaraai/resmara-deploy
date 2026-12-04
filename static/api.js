@@ -511,8 +511,11 @@
     if (opts && opts.unreviewed) body.unreviewed = opts.unreviewed;
     if (opts && opts.confirm) body.confirm = true;
     if (opts && opts.post_ids) body.post_ids = opts.post_ids;
-    return request('/api/boosts/' + segment(boostId) + '/approve',
-                   { method: 'POST', body: JSON.stringify(body) });
+    // json(), not request(): FastAPI only JSON-decodes a body that arrives as
+    // application/json. A bare string body is handed to Pydantic as a string and the
+    // approval dies with "Input should be a valid dictionary" (422) — the customer sees a
+    // failed launch with no way to fix it.
+    return json('/api/boosts/' + segment(boostId) + '/approve', 'POST', body);
   }
 
   // ---- billing ------------------------------------------------------------
@@ -648,8 +651,9 @@
     return request('/api/onboarding/meta-audit');
   }
   function bookSetupSession(payload) {
-    return request('/api/onboarding/setup-session',
-                   { method: 'POST', body: JSON.stringify(payload || { booked: true }) });
+    // json() for the same reason as approveAll: the route takes a typed body, and FastAPI
+    // only decodes a body that arrives as application/json.
+    return json('/api/onboarding/setup-session', 'POST', payload || { booked: true });
   }
   function tourSeen() {
     return request('/api/onboarding/tour-seen', { method: 'POST' });

@@ -165,7 +165,14 @@ async function one(name, run, expect) {
   await one('RM.posts', () => RM.posts(7), { method: 'GET', path: '/api/boosts/7/posts' });
   await one('RM.ad', () => RM.ad(7), { method: 'GET', path: '/api/boosts/7/ad' });
   await one('RM.approvePost', () => RM.approvePost(42), { method: 'PATCH', path: '/api/posts/42/approve' });
-  await one('RM.approveAll', () => RM.approveAll(7), { method: 'POST', path: '/api/boosts/7/approve' });
+  await one('RM.approveAll', () => RM.approveAll(7), { method: 'POST', path: '/api/boosts/7/approve',
+    contentType: 'application/json', jsonBody: {} });
+  // The approval the review screen actually sends. The body MUST arrive as application/json:
+  // a bare string body makes FastAPI hand Pydantic a string and the launch dies with
+  // "Input should be a valid dictionary" (422) instead of approving the campaign.
+  await one('RM.approveAll (unreviewed + confirm)', () => RM.approveAll(7, { unreviewed: 14, confirm: true }),
+    { method: 'POST', path: '/api/boosts/7/approve',
+      contentType: 'application/json', jsonBody: { unreviewed: 14, confirm: true } });
 
   // ---- generate --------------------------------------------------------------
   console.log('\ngenerate');
