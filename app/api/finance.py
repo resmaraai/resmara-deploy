@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import math
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -116,6 +116,26 @@ FIELDS = [
 ]
 
 
+def _utc(dt):
+    """A stored timestamp in UTC, whatever the driver handed back.
+
+    ``timestamptz`` columns come back from psycopg2 with ``tzinfo=UTC`` while SQLite (every test,
+    every local run) returns naive values. Comparing the two shapes raises ``TypeError: can't
+    compare offset-naive and offset-aware datetimes``; this endpoint had no paid order to compare
+    until the first real sale, so the suite stayed green and the Finance tab answered 500 the
+    moment there was money on it. Normalising here is what makes the two shapes comparable.
+    """
+    if dt is None:
+        return None
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+def _since(dt, when) -> bool:
+    """Whether a stored timestamp is at or after ``when`` (an aware UTC datetime)."""
+    stamp = _utc(dt)
+    return bool(stamp) and stamp >= when
+
+
 def _row(db: Session) -> FinanceSetting:
     row = db.query(FinanceSetting).filter(FinanceSetting.id == SETTINGS_ID).first()
     if row is None:
@@ -157,14 +177,16 @@ def finance(db: Session = Depends(get_db), current_user: User = Depends(team_acc
     storage_per_campaign_month = a["gb_per_campaign"] * a["r2_usd_per_gb_month"]
 
     now = datetime.utcnow()
-    month_ago = now - timedelta(days=30)
+    # Aware, because Postgres hands the rows back aware: the naive `now` is only what the payload
+    # prints. Comparing a naive value here is the 500 this endpoint got with its first paid order.
+    month_ago = now.replace(tzinfo=timezone.utc) - timedelta(days=30)
     # Test accounts (test emails and team-marked ones) never count as revenue or customers.
     tests = test_user_ids(db)
     paid_orders = [o for o in db.query(Order).filter(Order.status == "paid").all() if o.user_id not in tests]
     paid_packs = [p for p in db.query(CreditPurchase).filter(CreditPurchase.status == "paid").all() if p.user_id not in tests]
 
-    recent = [o for o in paid_orders if o.paid_at and o.paid_at >= month_ago]
-    recent += [p for p in paid_packs if p.paid_at and p.paid_at >= month_ago]
+    recent = [o for o in paid_orders if _since(o.paid_at, month_ago)]
+    recent += [p for p in paid_packs if _since(p.paid_at, month_ago)]
     volume_actual = float(len(recent))
     volume = volume_actual or float(a["planning_volume_per_month"])
 
@@ -202,24 +224,26 @@ def finance(db: Session = Depends(get_db), current_user: User = Depends(team_acc
     renewal_orders = [o for o in paid_orders if rounds.get(o.boost_id, 0) >= 1]
     renewal_cents = sum(int(o.amount_cents or 0) for o in renewal_orders)
     month_gross = (sum(int(o.amount_cents or 0) for o in paid_orders
-                       if o.paid_at and o.paid_at >= month_ago)
+                       if _since(o.paid_at, month_ago))
                    + sum(int(p.amount_cents or 0) for p in paid_packs
-                         if p.paid_at and p.paid_at >= month_ago)) / 100.0
+                         if _since(p.paid_at, month_ago))) / 100.0
     buyers: dict[int, dict[str, Any]] = {}
     for o in paid_orders:
         row = buyers.setdefault(o.user_id, {"campaigns": 0, "packs": 0, "cents": 0,
                                             "last": None})
         row["campaigns"] += 1
         row["cents"] += int(o.amount_cents or 0)
-        if o.paid_at and (row["last"] is None or o.paid_at > row["last"]):
-            row["last"] = o.paid_at
+        stamp = _utc(o.paid_at)
+        if stamp and (row["last"] is None or stamp > row["last"]):
+            row["last"] = stamp
     for p in paid_packs:
         row = buyers.setdefault(p.user_id, {"campaigns": 0, "packs": 0, "cents": 0,
                                             "last": None})
         row["packs"] += 1
         row["cents"] += int(p.amount_cents or 0)
-        if p.paid_at and (row["last"] is None or p.paid_at > row["last"]):
-            row["last"] = p.paid_at
+        stamp = _utc(p.paid_at)
+        if stamp and (row["last"] is None or stamp > row["last"]):
+            row["last"] = stamp
 
     emails = {u.id: u.email for u in db.query(User).filter(
         User.id.in_(list(buyers.keys()))).all()} if buyers else {}
