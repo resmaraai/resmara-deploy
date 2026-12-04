@@ -586,6 +586,9 @@ async function buildCampaignFromBackend(){
   if(e&&e.status===402){ReviewStudio.building.delete(r);if(typeof unlockCard==='function'){unlockCard(boostId,([...state.campaigns,...examples][ReviewStudio.active]||{}).address,{price_cents:e.detail&&e.detail.price_cents});return}showPaywall(boostId,e.detail);return}
   // One locked campaign at a time: unlock (or replace) the waiting one first.
   if(e&&e.status===409&&e.detail&&e.detail.error==='unlock_first'&&typeof unlockFirst==='function'){ReviewStudio.building.delete(r);unlockFirst(e.detail);return}
+  // The brand kit is missing a required fact (name, email, phone, licence, brokerage). The server
+  // says which; ask for them here and rebuild once they are saved, rather than a "snag".
+  if(e&&e.status===409&&e.detail&&e.detail.error==='brand_incomplete'&&typeof brandMissingBox==='function'){ReviewStudio.building.delete(r);if(modal.open)modal.close();brandMissingBox(e.detail.missing||[],()=>rebuildLiveCampaign());return}
   if(progress?.isConnected&&modal.open)show(`<h2>We hit a snag building your campaign</h2><p>Nothing you did caused it, and there is nothing you need to do: the team has been notified and is looking at it.</p><p class="fine">Your photos and the details you approved are saved, so nothing needs entering again. A build that doesn't finish is never charged for.</p><div class="modal-actions"><button class="alt" onclick="modal.close()">Back to campaign</button><button class="campaign-primary" onclick="rebuildLiveCampaign()">Try again</button></div>`);
  }finally{ReviewStudio.building.delete(r)}
 }

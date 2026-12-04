@@ -273,7 +273,32 @@ async function after(promiseDelay) {
         brandMedia: { 'logo-1': 'data:image/png;base64,AAA' } })}`);
   ok('an uploaded logo still wins over the researched one', run('brandKitData()').logo === 'data:image/png;base64,AAA');
 
+  // ---- 6b. required vs optional on My Brand ------------------------------
+  console.log('\n[the five required facts are marked, the rest can say "I don\'t have it"]');
+  run(`state = ${JSON.stringify({ name: 'Daniel Lee', clientSignedIn: true, brand: {
+        agent: 'Daniel Lee', email: 'dan@example.com', phone: '530-555-0101', company: 'Shasta SIR',
+        license: '02123456', website: '', build: { status: 'done' }, missing: [] } })}`);
+  const kitHtml = run('brandKitSections(brandKitData())');
+  ok('exactly five fields are marked Required', (kitHtml.match(/class="mb-field req"/g) || []).length === 5,
+     String((kitHtml.match(/class="mb-field req"/g) || []).length));
+  ok('  ...and each is required in the browser too', (kitHtml.match(/ required>/g) || []).length === 5,
+     String((kitHtml.match(/ required>/g) || []).length));
+  ok('the required five are name, phone, email, brokerage and license',
+     ['agent', 'phone', 'email', 'company', 'license'].every(n => new RegExp(`name="${n}"[^>]* required`).test(kitHtml)));
+  ok('the website is optional and can be answered "I don’t have a website"',
+     /name="noWebsite"/.test(kitHtml) && /I don’t have a website/.test(kitHtml) && !/name="website"[^>]* required/.test(kitHtml));
+  ok('Instagram and the broker licence can be answered too',
+     /name="noInstagram"/.test(kitHtml) && /name="noBrokerLicense"/.test(kitHtml));
+  ok('a required fact that is missing is named in words',
+     /We couldn’t find your/.test(run("brandMissingLine(['email','phone'])")));
+
   const markup = fs.readFileSync(path.join(__dirname, '..', 'static', 'homepage.js'), 'utf8');
+  const styles = fs.readFileSync(path.join(__dirname, '..', 'static', 'style.css'), 'utf8');
+  ok('My Brand waits, blurred, while the kit is still building',
+     /function brandBuildWatch/.test(markup) && /function brandBuilding/.test(markup) &&
+     /#content\.mb-waiting form\.mb\{filter:blur/.test(styles));
+  ok('saving refuses a kit without the required five',
+     /your broker/.test(markup) && /license number/.test(markup) && /noWebsite/.test(markup));
   ok('My Brand carries a visible Start over control',
      /class="mb-research mb-startover"[^>]*onclick="brandStartOver\(\)"[^>]*>Start over</.test(markup));
   ok('the sign-in / sign-up password box carries the control',

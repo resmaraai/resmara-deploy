@@ -77,6 +77,12 @@ const KIT = { agent: 'Jamie Carter', company: "Shasta Sotheby's International Re
   ok('  ...with Walk me through it and Do it with our team', t.ctx.TOUR[0].extra.includes('Walk me through it') && t.ctx.TOUR[0].extra.includes('Do it with our team'));
   ok('a missing license is its own stop on My Brand', t.ctx.TOUR[1].page === 'brand' && t.ctx.TOUR[1].extra.includes('Add it now'));
   ok('Billing says no card is needed yet', t.ctx.TOUR.some(s => s.page === 'credits' && /don’t need a card yet/.test(s.text)));
+  ok('the brand kit is the last thing shown, after Billing, Accounts and Support',
+     t.ctx.TOUR[t.ctx.TOUR.length - 2].page === 'brand' && /brand kit/i.test(t.ctx.TOUR[t.ctx.TOUR.length - 2].title),
+     t.ctx.TOUR.map(s => s.page).join(','));
+  ok('  ...and it says so while the build is still running',
+     (() => { const w = sandbox(READY, { ...KIT, build: { status: 'running' } }); w.ctx.RMSignup.brand = { ...KIT, build: { status: 'running' } }; w.ctx.startTour();
+              return /still building/.test(w.ctx.TOUR[w.ctx.TOUR.length - 2].text); })());
   ok('the last stop starts the first campaign', /Let’s start your first campaign/.test(t.ctx.TOUR[t.ctx.TOUR.length - 1].title));
   let r = sandbox(READY, { ...KIT, license: '02123456', missing: [] });
   await r.ctx.RMSignup.metaStatus(false);
