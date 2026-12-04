@@ -33,12 +33,12 @@ from app.db.session import Event, SessionLocal, User
 
 log = logging.getLogger("resmara.brand_investigator")
 
-# What has to be in the kit before a campaign can be built. These print on every post (or are the
-# contact line the listing page carries), so a campaign waits until each one is entered - either
-# found by the investigation or typed on My Brand. Everything else (website, Instagram, markets,
-# broker licence, logo, headshot, colours, fonts, voice) is optional: the agent can say they don't
-# have it, and nothing asks again.
-REQUIRED_FACTS = ("agent", "email", "phone", "license", "brokerage")
+# What has to be in the kit before a campaign can be built. These print on every post, or are the
+# account a campaign posts to, so a campaign waits until each one is entered - either found by the
+# investigation or typed on My Brand. Everything else (website, markets, broker licence, logo,
+# headshot, colours, fonts, voice) is optional: the agent can say they don't have it, and nothing
+# asks again.
+REQUIRED_FACTS = ("agent", "email", "phone", "license", "brokerage", "instagram")
 # What a Facebook sign-up with no email on the account is given at registration
 # (app/api/facebook_login.py). It cannot receive mail, so it never satisfies "email".
 FACEBOOK_PLACEHOLDER_EMAIL_DOMAIN = "@facebook.resmara.invalid"
@@ -197,17 +197,36 @@ def legal_lines(kit: Dict[str, Any]) -> List[str]:
     return out
 
 
+def instagram_of(kit: Dict[str, Any]) -> str:
+    """The Instagram account this kit posts to.
+
+    A handle is what the post writer wants, and My Brand stores one in ``instagram``. A kit that only
+    carries a profile link in ``brandLink`` (or a link pasted into the Instagram box) still counts, so
+    an account connected before the handle was required is never asked for it again.
+    """
+    found = handle(kit.get("instagram"))
+    if found:
+        return found
+    link = str(kit.get("brandLink") or "")
+    return handle(link) if "instagram.com" in link.lower() else ""
+
+
 def missing_post_facts(kit: Dict[str, Any]) -> List[str]:
     """What + Campaign asks for before building (section 6a).
 
-    The required five are name, email, phone, license number and brokerage: each one either prints
-    on the post's contact line or is how a lead reaches the agent. A required fact the agent has
-    marked as absent is still missing - there is no "I don't have a phone number" - while the
-    optional fields (website, Instagram, markets, broker licence) never appear here at all.
+    The required six are name, email, phone, license number, brokerage and Instagram: every one
+    either prints on the post's contact line, is how a lead reaches the agent, or is an account the
+    campaign posts to. A required fact the agent has marked as absent is still missing - there is no
+    "I don't have a phone number" - while the optional fields (website, markets, broker licence) never
+    appear here at all.
     """
     aliases = {"brokerage": ("company", "brokerage")}
     out = []
     for key in REQUIRED_FACTS:
+        if key == "instagram":
+            if not instagram_of(kit):
+                out.append(key)
+            continue
         value = next((kit.get(k) for k in aliases.get(key, (key,)) if kit.get(k)), None)
         text = str(value or "").strip()
         # A Facebook sign-up with no email on the account gets a placeholder address that cannot

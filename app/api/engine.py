@@ -55,7 +55,8 @@ _PROVIDER_QUOTA_MARKERS = ("insufficient_quota", "credit_balance_exhausted",
 
 # How a missing required brand fact is named to the agent (order follows REQUIRED_FACTS).
 _REQUIRED_FACT_LABEL = {"agent": "your name", "email": "your email address", "phone": "your phone number",
-                        "license": "your license number", "brokerage": "your brokerage"}
+                        "license": "your license number", "brokerage": "your brokerage",
+                        "instagram": "your Instagram"}
 
 
 def _missing_brand_facts(user: User):

@@ -42,15 +42,19 @@ def main() -> int:
     from app.services import brand_investigator as bi
 
     complete = {"agent": "Jamie Carter", "email": "jamie@example.com", "phone": "530-555-0101",
-                "license": "02123456", "brokerage": "Shasta SIR"}
+                "license": "02123456", "brokerage": "Shasta SIR", "instagram": "jamiecarterhomes"}
     check("a complete kit is missing nothing", bi.missing_post_facts(complete) == [], bi.missing_post_facts(complete))
-    check("no website, Instagram, market or broker licence is required",
-           bi.missing_post_facts({**complete, "website": "", "instagram": "", "market": "",
+    check("no website, market or broker licence is required",
+           bi.missing_post_facts({**complete, "website": "", "market": "",
                                   "brokerLicense": "", "noWebsite": True}) == [])
     thin = bi.missing_post_facts({"agent": "Jamie", "phone": "", "email": "", "license": "",
-                                  "company": ""})
-    check("name, email, phone, license and brokerage are the required five",
-           thin == ["email", "phone", "license", "brokerage"], thin)
+                                  "company": "", "instagram": ""})
+    check("name, email, phone, license, brokerage and Instagram are the required six",
+           thin == ["email", "phone", "license", "brokerage", "instagram"], thin)
+    check("a profile link answers the Instagram requirement, and a plain domain does not",
+           bi.missing_post_facts({**complete, "instagram": "", "brandLink": "https://www.instagram.com/jamiecarterhomes"}) == []
+           and bi.missing_post_facts({**complete, "instagram": "", "brandLink": "https://jamiecarter.example"}) == ["instagram"],
+           bi.missing_post_facts({**complete, "instagram": "", "brandLink": "https://jamiecarter.example"}))
     check("an agent name in the kit is enough even with no email on the account",
            bi.missing_post_facts({**complete, "agent": ""}) == ["agent"],
            bi.missing_post_facts({**complete, "agent": " "}) )
@@ -85,7 +89,8 @@ def main() -> int:
             user.meta_connected_at = datetime.now(timezone.utc)
             # A kit Resmara built, which found the name and email but not the printed facts.
             user.brand = {"agent": "Jamie Carter", "email": email, "phone": "", "license": "",
-                          "company": "", "palette": [["Primary", "#123456"]], "fonts": ["Playfair Display", "Jost"],
+                          "company": "", "instagram": "jamiecarterhomes",
+                          "palette": [["Primary", "#123456"]], "fonts": ["Playfair Display", "Jost"],
                           "build": {"status": "done", "finished": "2026-12-04T00:00:00+00:00"},
                           "missing": ["phone", "license", "brokerage"]}
             s.commit()
@@ -118,7 +123,7 @@ def main() -> int:
         # The agent answers the form: the kit is complete, and the build is allowed through.
         client.put("/api/auth/me/brand", headers=h, json={"brand": {
             "agent": "Jamie Carter", "email": email, "phone": "530-555-0101", "license": "02123456",
-            "company": "Shasta SIR", "noWebsite": True, "noInstagram": True,
+            "company": "Shasta SIR", "instagram": "jamiecarterhomes", "noWebsite": True,
             "build": {"status": "done", "finished": "2026-12-04T00:00:00+00:00"}}})
         s = SessionLocal()
         try:
