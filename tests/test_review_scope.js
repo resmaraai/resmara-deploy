@@ -206,6 +206,16 @@ ok('the ad says when it runs', adItem.hours === '6 AM to 11 PM', String(adItem.h
 const adReview2 = { v: 5, items: [{ kind: 'Meta ad' }] };
 await sandbox.hydrateReviewAd(adReview2);
 ok('an ad is never added twice', adReview2.items.length === 1);
+// A row the old phantom-video bug wrote as kind "video" on a photo campaign still shows its
+// carousel graphics: format, not the legacy column, says what the ad is.
+sandbox.state.reviews['review-boost-6'] = { v: 5, items: [] };
+sandbox.RM.ad = async () => ({ boost_id: 6, kind: 'video', format: 'carousel',
+  images: ['/uploads/post-00-a45.png', '/uploads/post-00-b45.png'], hooks: [] });
+const legacy = sandbox.state.reviews['review-boost-6'];
+await sandbox.hydrateReviewAd(legacy);
+ok('a legacy "video" row on a photo campaign keeps its graphics',
+   (legacy.items[0].images || []).length === 2 && legacy.items[0].adType === 'carousel',
+   JSON.stringify(legacy.items[0]));
 
 // ---- report -----------------------------------------------------------------
 console.log('\n' + (failures ? 'FAILED ' + failures + ' of ' + checks : 'ALL LAUNCH-DETAILS CHECKS PASSED (' + checks + ')'));
