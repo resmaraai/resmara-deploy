@@ -119,6 +119,33 @@ async function hydrateReviewItems(r){
   if(activeReview()===r&&ReviewStudio.active!=null)details(ReviewStudio.active);
  }catch(e){}finally{r._hydrating=false}
 }
+// A real campaign's ad only existed on the server: the review screen drew one for the
+// built-in samples and never for a live campaign, so a paid build showed fourteen posts and
+// no ad - which reads as the ad never having been made, even when its hook graphics were
+// already in the store. This puts that ad back on the calendar (and in the gallery list).
+function reviewAdItem(a){
+ if(!a||a.boost_id==null)return null;
+ const images=(Array.isArray(a.images)?a.images:[]).filter(Boolean).slice(0,6);
+ const isVideo=String(a.format||'')==='video'||String(a.kind||'')==='video';
+ const hooks=(Array.isArray(a.hooks)?a.hooks:[]).map(h=>({hook:h.hook||'',headline:h.headline||'',primaryText:h.primary_text||'',image45:h.image_45||'',image916:h.image_916||''}));
+ return {id:'ad',day:1,title:isVideo?'Video ad':'Photo carousel ad',kind:'Meta ad',
+  adType:isVideo?'video':'carousel',caption:a.primary_text||'',headline:a.headline||'',
+  image:images[0]||a.video_url||'',images:isVideo?[]:images,hooks:hooks,
+  cta:a.cta_button||'',placements:a.placements||'',hours:a.hours||'6 AM to 11 PM',
+  adNote:a.note||'',reviewed:false,isAd:true};
+}
+async function hydrateReviewAd(r){
+ const id=(typeof reviewCampaignBoostId==='function')?reviewCampaignBoostId():null;
+ if(id==null||!window.RM||!RM.ad||!r||r._adTried)return;
+ if((r.items||[]).some(x=>x.kind==='Meta ad'))return;
+ r._adTried=true;
+ try{
+  const item=reviewAdItem(await RM.ad(id));
+  if(!item||activeReview()!==r)return;
+  r.items=[item].concat(r.items||[]);persist();
+  if(ReviewStudio.active!=null)details(ReviewStudio.active);
+ }catch(e){r._adTried=false}
+}
 // A campaign that exists on the server is keyed by its id, not its position: the position
 // moves as campaigns are added, so a live campaign at index 0 was opening with a demo
 // campaign's saved address at the top of the page.
@@ -142,7 +169,7 @@ function details(index){document.querySelector('#content')?.classList.remove('re
  }
  // A stored scope from before a campaign launched carries a go-live date in the future; a live
  // campaign's calendar has to start on the date it actually launched.
- if(r.scope&&!r.scopeConfirmed&&!r.approved&&!(typeof campaignIsLive==='function'&&campaignIsLive(c)))r.scope.start=goLiveDate(r.scope.start);if(typeof campaignIsLive==='function'&&campaignIsLive(c)){const liveStart=String(c.go_live||c.go_live_date||'').slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(liveStart)&&r.scope.start!==liveStart)r.scope.start=liveStart}if(examples.includes(c)&&!r.scope.demoBrief&&!r.scopeConfirmed&&!r.approved){r.scope.highlights ||= demoPropertyHighlights(c);r.scope.demoBrief=true;}const live=typeof campaignIsLive==='function'&&campaignIsLive(c);if(live&&examples.includes(c)){r.scopeConfirmed=true;r.calendarApproved=true;r.approved=true}$('#content').innerHTML=`<div class="review-heading${live?' has-stamp':''}"><h1>${esc(campaignBoostId(c)!=null?c.address:(r.scope.address||c.address))}</h1>${live?campaignStamp(c,r):''}</div>${live?leadsPanel(c,index)+'<div class="live-cal">'+liveCalendar(reviewCalendar(r,c))+'</div>'+(typeof listingPagePanel==='function'?listingPagePanel(c,index):''):campaignScopePanel(r)+'<div class="draft-cal">'+reviewCalendar(r,c)+'</div>'+(r.items.length&&typeof listingPagePanel==='function'?listingPagePanel(c,index,true):'')}${live?'':`<div class="review-approval"><div><h2 class="campaign-step-title"><span>${r.items.length&&typeof listingPagePanel==='function'?4:3}</span> ${r.approved?'Campaign approved':'Ready to go?'}</h2><p>${r.approved?'Approved. Your campaign goes live on your go-live date.':'When your launch details and calendar are approved, launch the campaign. Your posts and ad start on your go-live date.'}</p><p class="fine">${!r.items.length?'Resmara is still building your calendar.':!r.scopeConfirmed?'Confirm your launch details first.':!r.calendarApproved?'Approve your calendar first.':r.items.filter(i=>i.reviewed).length+' of '+r.items.length+' posts and ads opened. Opening each one is optional.'}</p></div>${r.approved?'':`<button class="campaign-primary scope-approval-button" onclick="approveReview()" ${r.scopeConfirmed&&r.calendarApproved&&r.items.length?'':'disabled'}>Approve and launch</button>`}</div>`}<section class="panel${live?' live-reports':' draft-reports'}">${live?'<h2 class="campaign-step-title"><span>4</span> Reports for this property</h2>':'<h3>Reports for this property</h3>'}<div class="pr-picks">${[7,14].map(day=>campaignDaysRun(c)>=day?`<button type="button" class="pr-pick" onclick="openPropertyReport(${index},${day},this)"><b>Day ${day} report</b><small>Ready · click to open</small></button>`:`<div class="pr-pick off"><b>Day ${day} report</b><small>${campaignDaysRun(c)||(typeof campaignIsLive==='function'&&campaignIsLive(c))?'Ready on day '+day:'Ready after launch'}</small></div>`).join('')}</div><div id="pr-view"></div></section>`;refreshPhotoAssets();hydrateReviewItems(r);persist();if(typeof setupFolds==='function')setupFolds();
+ if(r.scope&&!r.scopeConfirmed&&!r.approved&&!(typeof campaignIsLive==='function'&&campaignIsLive(c)))r.scope.start=goLiveDate(r.scope.start);if(typeof campaignIsLive==='function'&&campaignIsLive(c)){const liveStart=String(c.go_live||c.go_live_date||'').slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(liveStart)&&r.scope.start!==liveStart)r.scope.start=liveStart}if(examples.includes(c)&&!r.scope.demoBrief&&!r.scopeConfirmed&&!r.approved){r.scope.highlights ||= demoPropertyHighlights(c);r.scope.demoBrief=true;}const live=typeof campaignIsLive==='function'&&campaignIsLive(c);if(live&&examples.includes(c)){r.scopeConfirmed=true;r.calendarApproved=true;r.approved=true}$('#content').innerHTML=`<div class="review-heading${live?' has-stamp':''}"><h1>${esc(campaignBoostId(c)!=null?c.address:(r.scope.address||c.address))}</h1>${live?campaignStamp(c,r):''}</div>${live?leadsPanel(c,index)+'<div class="live-cal">'+liveCalendar(reviewCalendar(r,c))+'</div>'+(typeof listingPagePanel==='function'?listingPagePanel(c,index):''):campaignScopePanel(r)+'<div class="draft-cal">'+reviewCalendar(r,c)+'</div>'+(r.items.length&&typeof listingPagePanel==='function'?listingPagePanel(c,index,true):'')}${live?'':`<div class="review-approval"><div><h2 class="campaign-step-title"><span>${r.items.length&&typeof listingPagePanel==='function'?4:3}</span> ${r.approved?'Campaign approved':'Ready to go?'}</h2><p>${r.approved?'Approved. Your campaign goes live on your go-live date.':'When your launch details and calendar are approved, launch the campaign. Your posts and ad start on your go-live date.'}</p><p class="fine">${!r.items.length?'Resmara is still building your calendar.':!r.scopeConfirmed?'Confirm your launch details first.':!r.calendarApproved?'Approve your calendar first.':r.items.filter(i=>i.reviewed).length+' of '+r.items.length+' posts and ads opened. Opening each one is optional.'}</p></div>${r.approved?'':`<button class="campaign-primary scope-approval-button" onclick="approveReview()" ${r.scopeConfirmed&&r.calendarApproved&&r.items.length?'':'disabled'}>Approve and launch</button>`}</div>`}<section class="panel${live?' live-reports':' draft-reports'}">${live?'<h2 class="campaign-step-title"><span>4</span> Reports for this property</h2>':'<h3>Reports for this property</h3>'}<div class="pr-picks">${[7,14].map(day=>campaignDaysRun(c)>=day?`<button type="button" class="pr-pick" onclick="openPropertyReport(${index},${day},this)"><b>Day ${day} report</b><small>Ready · click to open</small></button>`:`<div class="pr-pick off"><b>Day ${day} report</b><small>${campaignDaysRun(c)||(typeof campaignIsLive==='function'&&campaignIsLive(c))?'Ready on day '+day:'Ready after launch'}</small></div>`).join('')}</div><div id="pr-view"></div></section>`;refreshPhotoAssets();hydrateReviewItems(r);hydrateReviewAd(r);persist();if(typeof setupFolds==='function')setupFolds();
  // A paid campaign is built the moment it's created. If one arrives here without its calendar (the
  // build was interrupted), start the build now instead of waiting for the launch details.
  if(!live&&r.scopeFirst&&r.liveGeneration&&!r.items.length&&!r.approved&&!ReviewStudio.building.has(r)&&!r.autoBuildTried){r.autoBuildTried=true;setTimeout(()=>{if(activeReview()===r)buildCampaignFromBackend()},0)}if(typeof campaignPhase==='function'&&campaignPhase(c)==='completed'&&!c.rerunPaid)showRerunOffer(index)}
@@ -434,6 +461,26 @@ function buildApprovedScope(){
  },5700);
 }
 
+// How long a real build takes, stage by stage, in seconds. Calibrated from the runs on this
+// machine: the design step alone is 7-14 minutes on a full gallery and everything before it is
+// minutes, not tens of minutes. Agreed 1 Dec: the agent is told roughly how long is left, as well
+// as which step it is on — "Step 4 of 8 · 90s" was accurate but told them nothing about the wait.
+const BUILD_STAGE_SECS={
+ 'photos tagged':30,'searching the listing sites':60,"building the home's file":40,
+ 'planning the calendar':75,'calendar drafted':30,'writing photo copy':180,
+ 'writing posts':150,'designing the posts':420
+};
+const BUILD_TOTAL_SECS=Object.keys(BUILD_STAGE_SECS).reduce((n,k)=>n+BUILD_STAGE_SECS[k],0);
+// The estimate is a countdown from the stage table, never a promise: it only ever shrinks, and a
+// build that runs past the table is "finishing up" rather than a negative number or a new number.
+function buildEta(elapsedSec){
+ const secs=Math.max(0,Number(elapsedSec)||0);
+ const left=BUILD_TOTAL_SECS-secs;
+ if(left<=30)return 'finishing up';
+ const mins=Math.round(left/60);
+ return 'about '+mins+' min left';
+}
+
 // Build the calendar from the real content engine (POST /api/boosts/{id}/build + GET .../posts).
 function photoPermissionChanged(){
  const box=document.querySelector('#photoPermission');
@@ -507,7 +554,7 @@ async function buildCampaignFromBackend(){
      const STAGE={'photos tagged':'Picking the best photos','searching the listing sites':'Searching Zillow, Realtor.com, Redfin and other sites',"building the home's file":"Building the home’s file",'planning the calendar':'Planning your 14 days','calendar drafted':'Writing 14 days of posts in your voice','writing photo copy':'Writing 14 days of posts in your voice','writing posts':'Writing 14 days of posts in your voice','designing the posts':'Designing your posts, the ad and your listing page'};
      const STEPS=['photos tagged','searching the listing sites',"building the home's file",'planning the calendar','calendar drafted','writing photo copy','writing posts','designing the posts'];
      const step=Math.max(1,STEPS.indexOf(st.stage)+1);
-     progress.textContent=`Step ${step} of ${STEPS.length} · ${STAGE[st.stage]||'Reading your listing'}… ${secs}s${st.posts_created?` · ${st.posts_created} posts drafted`:''}`;
+     progress.textContent=`Step ${step} of ${STEPS.length} · ${STAGE[st.stage]||'Reading your listing'}… ${buildEta(secs)}${st.posts_created?` · ${st.posts_created} posts drafted`:''}`;
      if(buildBar&&buildFill){
       const pct=st.status==='done'?100:Math.min(95,12+step*10);
       buildBar.setAttribute('aria-valuenow',String(pct));

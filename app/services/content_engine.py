@@ -932,6 +932,68 @@ def _as_int(value):
     return None
 
 
+def _is_agent_headshot(asset, headshot_names=None) -> bool:
+    """Is this asset the agent's own headshot rather than a photo of the home?
+
+    The 1 Dec test run imported the agent's headshot as a photo and it became the main
+    listing image. It is excluded by the brand kit's own headshot file and by any upload
+    whose name says what it is; the campaign is about the house, never the face.
+    """
+    names = set(headshot_names or [])
+    for field in ("url", "original_name", "filename"):
+        name = str(getattr(asset, field, "") or "").rsplit("/", 1)[-1].split("?")[0].strip().lower()
+        if name and (name in names or "headshot" in name):
+            return True
+    return False
+
+
+def listing_photos(assets, brand=None):
+    """The assets a campaign may post: kind 'photo', minus the agent's headshot.
+
+    Returns (photos, dropped_headshots).
+    """
+    named = set()
+    kit = brand if isinstance(brand, dict) else {}
+    headshot_url = str(kit.get("headshotUrl") or kit.get("headshot") or "")
+    if headshot_url:
+        named.add(headshot_url.rsplit("/", 1)[-1].split("?")[0].strip().lower())
+    photos = [a for a in (assets or []) if getattr(a, "kind", "photo") == "photo"]
+    dropped = [a for a in photos if _is_agent_headshot(a, named)]
+    return [a for a in photos if not _is_agent_headshot(a, named)], dropped
+
+
+def hook_photo_picker(intact, named, read):
+    """A photo per ad hook that is never the picture the hook before it used.
+
+    Every hook used to fall back to the gallery's first photo, so a campaign's three ad
+    graphics were the same picture three times. The picker returns the hook's own named
+    photo when it has one, otherwise the next photo no earlier hook used.
+
+    ``read(asset) -> bytes | None`` supplies a photo's bytes; a photo it cannot read is
+    passed over rather than handed back empty.
+    """
+    used: list = []
+
+    def pick(name):
+        preferred = named.get(name) if name else None
+        ordered = ([preferred] if preferred is not None else []) \
+            + [a for a in intact if a is not preferred]
+        for asset in ordered:
+            fname = getattr(asset, "filename", "")
+            if not fname or fname in used:
+                continue
+            raw = read(asset)
+            if raw:
+                used.append(fname)
+                return asset, raw
+        if intact:
+            raw = read(intact[0])
+            return (intact[0], raw) if raw else (None, None)
+        return None, None
+
+    return pick
+
+
 def _asset_bytes(asset) -> bytes:
     """One photo's raw bytes: the uploaded file if this machine has it, else the stored row."""
     name = str(getattr(asset, "filename", "") or "")
@@ -1602,7 +1664,14 @@ async def build_campaign(boost, db, *, force: bool = False, base_url: str = "",
     # --- PHOTO INDEX from the boost's assets --------------------------------
     assets = (db.query(Asset).filter(Asset.boost_id == boost.id).all()
               if db is not None else [])
-    photos = [a for a in assets if getattr(a, "kind", "photo") == "photo"]
+    # The agent's own headshot is never a listing photo (1 Dec test run: it was imported as
+    # a photo and became the main listing image). listing_photos drops it by kind, by the
+    # brand kit's own headshot file, and by any upload whose name says what it is.
+    photos, _headshots = listing_photos(assets, boost.brand_profile)
+    if _headshots:
+        engine_notes.append(
+            f"{len(_headshots)} photo(s) were left out of the campaign because they are the "
+            "agent's headshot, not the home.")
     # A photo that ends mid-file (a partial download, a copy that never finished) cannot be
     # seen by the vision model and would publish as a broken image. That is checked while the
     # photo is already in memory for tagging - reading every blob here just to look at its last
@@ -2165,11 +2234,13 @@ async def build_campaign(boost, db, *, force: bool = False, base_url: str = "",
             hooks = await ad_hooks.build_hooks(address=address, research=research, differentiators=diffs,
                                                photo_index=photo_index, learned=learned)
             named = {getattr(a, "filename", ""): a for a in intact}
+            _pick_hook_photo = hook_photo_picker(intact, named, _asset_bytes)
 
             def _hook_photo(name):
-                asset = named.get(name) or intact[0]
-                raw = _asset_bytes(asset)
-                return (raw, getattr(asset, "content_type", "") or "image/png") if raw else None
+                asset, raw = _pick_hook_photo(name)
+                if asset is None or not raw:
+                    return None
+                return raw, getattr(asset, "content_type", "") or "image/png"
 
             def _store_ad(raw, label):
                 class _P:  # _store_design names the file by day; the ad is day 0

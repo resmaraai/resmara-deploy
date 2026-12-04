@@ -49,6 +49,7 @@ else
   run test_client_workspace node tests/test_client_workspace.js
   run test_new_campaign_flow node tests/test_new_campaign_flow.js
   run test_review_scope node tests/test_review_scope.js
+  run test_build_eta node tests/test_build_eta.js
   run test_signup_flow node tests/test_signup_flow.js
   run test_meta_return_notice node tests/test_meta_return_notice.js
   run test_campaign_build node tests/test_campaign_build.js
