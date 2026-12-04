@@ -92,7 +92,7 @@
       ['Finding your Facebook Page', page ? 'Facebook Page: ' + page.name : has('several_pages') ? 'Found ' + (st.pages || []).length + ' Pages' : 'No business Page yet', !!page || has('several_pages')],
       ['Checking your Instagram', ig ? 'Instagram: @' + ig.username : 'No business Instagram yet', !!ig],
       ['Checking your ad account', ad ? 'Ad account: ' + ad.name : 'No ad account yet', !!ad],
-      ['Building your brand kit', 'Still building in the background', false]
+      ['Building your brand kit', 'Building in the background — carry on', false]
     ];
     show(`<span class="robot-avatar ob-bot-lg" aria-hidden="true"></span><span class="eyebrow">SETTING UP YOUR ACCOUNT</span><h2>Hi ${esc(first())}. Give me a moment.</h2><p>I’m looking at your Facebook, Instagram and ad account, and building your brand while I’m at it.</p><ul class="link-checks" id="su-checks">${lines.map((l, i) => `<li data-i="${i}">${esc(l[0])}…</li>`).join('')}</ul>`);
     lock(true);
@@ -166,9 +166,11 @@
   }
   S.brandWatch = brandWatch;
 
-  // The little pop-up when the kit lands. If something else is open, wait for it to be closed.
+  // The little pop-up when the kit lands. If something else is open, wait for it to be closed;
+  // never throw a modal over the tour (a toast is enough once they are already being shown around).
   function brandReady(tries) {
     tries = tries || 0;
+    if (document.querySelector('.workspace-tour-tip')) return toast('Your brand kit is ready. It’s on My Brand.');
     if (modal.open && tries < 8) return setTimeout(() => brandReady(tries + 1), 1500);
     if (modal.open) return toast('Your brand kit is ready. Open My Brand to see it.');
     finishPopup(true);
