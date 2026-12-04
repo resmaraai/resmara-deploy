@@ -114,8 +114,13 @@ async function hydrateReviewItems(r){
    image:post.image_url||'',reviewed:post.client_status==='approved',publishStatus:post.publish_status||'',
    time:(post.publish_at||'').slice(11,16)||undefined}));
   const key=items=>items.map(x=>[x.id,x.day,x.image,x.title,x.overlay].join('|')).join(',');
-  if(key(mapped)===key(r.items))return;
-  r.items=mapped;r.needsBuild=false;persist();
+  // The ad is a second, independent fetch that can land on this list before the posts do. A
+  // refetch of the posts must not drop it: that is exactly how a real campaign ended up
+  // showing fourteen posts and no ad even though /api/boosts/{id}/ad answered with hooks.
+  const ads=(r.items||[]).filter(x=>x.kind==='Meta ad');
+  const merged=ads.concat(mapped);
+  if(key(merged)===key(r.items))return;
+  r.items=merged;r.needsBuild=false;persist();
   if(activeReview()===r&&ReviewStudio.active!=null)details(ReviewStudio.active);
  }catch(e){}finally{r._hydrating=false}
 }
@@ -138,15 +143,18 @@ function reviewAdItem(a){
 }
 async function hydrateReviewAd(r){
  const id=(typeof reviewCampaignBoostId==='function')?reviewCampaignBoostId():null;
- if(id==null||!window.RM||!RM.ad||!r||r._adTried)return;
+ // Skip only when the ad is actually on the calendar - not on a "we tried once" flag. That
+ // flag was persisted with the campaign, so one lost race meant the ad never came back, on any
+ // later visit, in that browser.
+ if(id==null||!window.RM||!RM.ad||!r||r._adLoading)return;
  if((r.items||[]).some(x=>x.kind==='Meta ad'))return;
- r._adTried=true;
+ r._adLoading=true;
  try{
   const item=reviewAdItem(await RM.ad(id));
   if(!item||activeReview()!==r)return;
-  r.items=[item].concat(r.items||[]);persist();
+  r.items=[item].concat((r.items||[]).filter(x=>x.kind!=='Meta ad'));persist();
   if(ReviewStudio.active!=null)details(ReviewStudio.active);
- }catch(e){r._adTried=false}
+ }catch(e){}finally{r._adLoading=false}
 }
 // A campaign that exists on the server is keyed by its id, not its position: the position
 // moves as campaigns are added, so a live campaign at index 0 was opening with a demo
