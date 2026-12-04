@@ -522,6 +522,7 @@ function brandKitData(){
  const b=campaignBrandProfile()||{},demo=!(window.RM&&RM.isLoggedIn&&RM.isLoggedIn())&&!b.website,d=demo?SAMPLE_BRAND:{};
  const palette=b.palette||(b.colours?String(b.colours).split(/[,\s]+/).filter(x=>/^#?[0-9a-f]{6}$/i.test(x)).map((h,i)=>[['Primary','Accent','Text','Tint','Page'][i]||'Colour',h[0]==='#'?h:'#'+h]):null)||d.palette||[];
  return {demo,agent:b.agent||state.name||d.agent||'',email:b.email||'',brokerage:b.brokerage||b.company||state.company||d.brokerage||'',license:b.license||d.license||'',website:b.website||d.website||'',market:b.market||d.market||'',brandLink:b.brandLink||(b.instagram?'https://www.instagram.com/'+b.instagram:'')||d.brandLink||'',
+  instagram:b.instagram||'',instagramLink:b.instagram?'@'+String(b.instagram).replace(/^@/,''):(/instagram\.com/i.test(String(b.brandLink||''))?b.brandLink:''),
   noWebsite:!!b.noWebsite,noInstagram:!!b.noInstagram,noBrokerLicense:!!b.noBrokerLicense,
   palette,fonts:b.fonts||d.fonts||['Playfair Display','Jost'],voice:b.voice||d.voice||'',use:b.use||d.use||[],avoid:b.avoid||d.avoid||[],theme:b.theme||'Match my brand',legal:b.legal||d.legal||[],sources:b.sources||d.sources||[],researched:b.researched||d.researched||'',
   ownTag:b.ownTag||'',note:b.note||'',phone:b.phone||d.phone||'',brokerLicense:b.brokerLicense||d.brokerLicense||'',voiceOfClient:b.voiceOfClient||d.voiceOfClient||'',factSources:b.factSources||{},confidence:b.confidence||{},postingHabits:b.postingHabits||'',missing:demo?[]:(b.build?(b.missing||[]):[]),built:!!b.build,
@@ -536,8 +537,8 @@ function brandKitSections(k){
  const img=(kind,label,url,found)=>`<div class="mb-asset"><div class="mb-asset-img ${kind}">${kind==='logo'?`<span class="mb-mono">${esc(initials)}</span>`:'<span class="mb-face"></span>'}${url?`<img src="${esc(url)}" alt="${label}" onerror="this.remove()">`:""}</div><div><b>${label}</b><small>${url||k.demo?found:'Not found yet. Add one.'}</small><label class="mb-replace">Replace<input name="${kind}" type="file" accept="image/png,image/jpeg,image/webp" hidden></label></div></div>`;
   return `
   <header class="mb-head"><div class="mb-id">${k.logo?`<img src="${esc(k.logo)}" alt="Logo">`:`<span class="mb-mono lg">${esc(initials)}</span>`}<div><b>${esc(k.brokerage||k.agent)}</b><small>${esc(k.agent)}${k.market?' · '+esc(k.market):''}</small></div></div><span class="mb-tag">BRAND KIT</span></header>${k.note?`<p class="notice checkout-notice mb-note">${esc(k.note)}</p>`:""}
-  <section class="mb-sec"><h4>YOU</h4><div class="mb-grid">${field('agent','Agent name',k.agent,'Website','text',true)}${field('phone','Phone',k.phone,brandSrc(k,'phone'),'tel',true)}${field('email','Email address',k.email,'','email',true)}${field('company','Brokerage',k.brokerage,brandSrc(k,'company')||(k.brokerage&&!k.built?'Brokerage profile':''),'text',true)}${field('license','License number',k.license,brandSrc(k,'license')||(k.license&&!k.built?'Brokerage profile':''),'text',true)}</div><p class="fine mb-need">Your name, phone, email, brokerage and license number go on every post, so a campaign can’t run until all five are in. Everything else is optional: tick the box if you don’t have it.</p>${k.missing.length?`<p class="mb-missing">${brandMissingLine(k.missing)}</p>`:''}</section>
-  <section class="mb-sec"><h4>ONLINE, IF YOU HAVE IT</h4><div class="mb-grid">${opt('website','Website',k.website,'','url','noWebsite','I don’t have a website',k.noWebsite)}${opt('brandLink','Instagram or brand guide',k.brandLink,'Found','url','noInstagram','No Instagram or brand guide',k.noInstagram)}${opt('brokerLicense','Broker license number',k.brokerLicense,brandSrc(k,'brokerLicense'),'text','noBrokerLicense','I don’t know it',k.noBrokerLicense)}${field('market','Markets you serve',k.market,'Your listings')}</div></section>
+  <section class="mb-sec"><h4>YOU</h4><div class="mb-grid">${field('agent','Agent name',k.agent,'Website','text',true)}${field('phone','Phone',k.phone,brandSrc(k,'phone'),'tel',true)}${field('email','Email address',k.email,'','email',true)}${field('instagramLink','Instagram',k.instagramLink,'','text',true)}${field('company','Brokerage',k.brokerage,brandSrc(k,'company')||(k.brokerage&&!k.built?'Brokerage profile':''),'text',true)}${field('license','License number',k.license,brandSrc(k,'license')||(k.license&&!k.built?'Brokerage profile':''),'text',true)}</div><p class="fine mb-need">Your name, phone, email, Instagram, brokerage and license number are what every post carries or posts to, so a campaign can’t run until all six are in. Everything else is optional: tick the box if you don’t have it.</p>${k.missing.length?`<p class="mb-missing">${brandMissingLine(k.missing)}</p>`:''}</section>
+  <section class="mb-sec"><h4>ONLINE, IF YOU HAVE IT</h4><div class="mb-grid">${opt('website','Website',k.website,'','url','noWebsite','I don’t have a website',k.noWebsite)}${opt('brokerLicense','Broker license number',k.brokerLicense,brandSrc(k,'brokerLicense'),'text','noBrokerLicense','I don’t know it',k.noBrokerLicense)}${field('market','Markets you serve',k.market,'Your listings')}</div></section>
   <section class="mb-sec vc-sec"><h4>VOICE OF THE CLIENT</h4><textarea name="voiceOfClient" rows="6" placeholder="How you come across, what it’s like to work with you, the areas you serve and how you talk online.">${esc(k.voiceOfClient)}</textarea><p class="vc-note">Resmara reads this every time it writes your posts, captions, ad and listing page. Rewrite it any time.</p></section>
   <section class="mb-sec"><h4>LOGO &amp; HEADSHOT</h4><div class="mb-assets">${img('logo','Logo',k.logo,'Found on your website')}${img('headshot','Headshot',k.headshot,'Found on your brokerage profile')}</div></section>
   <section class="mb-sec"><h4>COLOURS</h4><div class="mb-swatches">${k.palette.map(([role,hex],i)=>`<label class="mb-sw"><input type="color" value="${esc(hex)}" oninput="this.nextElementSibling.querySelector('code').textContent=this.value.toUpperCase();brandColoursSync(this.form)"><span><b>${esc(role)}</b><code>${esc(hex.toUpperCase())}</code></span></label>`).join('')}</div><small>Click a colour to change it.</small><input type="hidden" name="colours" value="${esc(k.palette.map(p=>p[1]).join(', '))}"></section>
@@ -550,11 +551,11 @@ function brandKitSections(k){
 // Where a fact on My Brand was found (Engine 2: every fact has a source), as a short label.
 function brandSrc(k,key){const src=(k.factSources||{})[key];if(!src)return '';const c=(k.confidence||{})[key];const sure=c==='confirmed'?' · confirmed':c==='found once'?' · found once, please check':'';if(/^https?:/.test(src)){try{return 'Found on '+new URL(src).hostname.replace(/^www\./,'')+sure}catch(e){return 'Found'+sure}}return 'Found on '+src.replace(/^Your /,'your ')+sure}
 // The required facts go on every post: missing ones are highlighted, never guessed.
-function brandMissingLine(m){const names={agent:'name',email:'email address',phone:'phone number',license:'license number',brokerage:'brokerage'};const list=m.map(x=>names[x]||x);return 'We couldn’t find your '+(list.length>1?list.slice(0,-1).join(', ')+' and '+list.slice(-1):list[0])+'. '+(list.length>1?'They go':'It goes')+' on every post, so add '+(list.length>1?'them':'it')+' here or when you start your first campaign.'}
+function brandMissingLine(m){const names={agent:'name',email:'email address',phone:'phone number',license:'license number',brokerage:'brokerage',instagram:'Instagram'};const list=m.map(x=>names[x]||x);return 'We couldn’t find your '+(list.length>1?list.slice(0,-1).join(', ')+' and '+list.slice(-1):list[0])+'. '+(list.length>1?'They go':'It goes')+' on every post, so add '+(list.length>1?'them':'it')+' here or when you start your first campaign.'}
 // "I don't have a website" (and the like): the box empties and greys out, so nothing keeps
 // asking for information the agent has told us doesn't exist.
 function brandNoneToggle(box){
- const input=document.querySelector('form.mb [name="'+({noWebsite:'website',noInstagram:'brandLink',noBrokerLicense:'brokerLicense'}[box.name]||'')+'"]');
+ const input=document.querySelector('form.mb [name="'+({noWebsite:'website',noBrokerLicense:'brokerLicense'}[box.name]||'')+'"]');
  if(!input)return;
  input.disabled=!!box.checked; if(box.checked)input.value='';
  brandMarkDirty();
@@ -566,7 +567,7 @@ function myBrand(){
   <div class="mb-foot"><div class="mb-status"><button class="mb-research" type="button" onclick="brandResearchAgain(this)">Research again</button><button class="mb-research mb-startover" type="button" onclick="brandStartOver()" title="Clear this kit and research it again from scratch">Start over</button><span>✓ Researched ${esc(k.researched||'from your website')}</span><span class="mb-unsaved" hidden>Unsaved changes</span></div><button class="campaign-primary">Save my brand</button></div>
  </form>`;
  if(!k.demo&&window.RM&&RM.isLoggedIn&&RM.isLoggedIn())RM.request('/api/me/style-profile').then(p=>{const ul=document.querySelector('[data-learned]');if(ul&&p&&p.lines&&p.lines.length)ul.innerHTML=p.lines.map(l=>'<li>'+esc(l)+'</li>').join('')}).catch(()=>{});
- k.missing.forEach(m=>{const f=document.querySelector('form.mb [name="'+({brokerage:'company'}[m]||m)+'"]');if(f)f.closest('.mb-field')?.classList.add('miss')});
+ k.missing.forEach(m=>{const f=document.querySelector('form.mb [name="'+({brokerage:'company',instagram:'instagramLink'}[m]||m)+'"]');if(f)f.closest('.mb-field')?.classList.add('miss')});
  window.brandDirty=false;
  [k.fonts[0],k.fonts[1]].forEach(loadGoogleFont);
  if(!k.demo&&window.RM&&RM.isLoggedIn&&RM.isLoggedIn())brandBuildWatch();
@@ -765,7 +766,12 @@ function pushBrandToAccount(brand,name,company){
  // The brokerage is held as state.company in this app but belongs to the profile: without
  // it a restored profile has no brokerage line on the creative.
  if(company&&!payload.brokerage)payload.brokerage=company;
- return RM.saveBrandProfile(payload).then(()=>{state.brandOwner=String(state.email||'').trim().toLowerCase();return true}).catch(()=>false);
+ // The server recomputes what the kit is still missing, so its answer (not the object we sent,
+ // which carried the previous missing list) is what My Brand re-renders from.
+ return RM.saveBrandProfile(payload).then(saved=>{
+  if(saved&&Object.keys(saved).length)state.brand={...(state.brand||{}),...saved};
+  state.brandOwner=String(state.email||'').trim().toLowerCase();return true
+ }).catch(()=>false);
 }
 function saveBrandBasics(event,form){
  event.preventDefault();
@@ -800,22 +806,28 @@ async function saveBrandProfile(event,form,onboarding){
   if(!String(fields.agent.value||'').trim()&&(!Object.keys(kit).length||(!kit.build&&!kit.website))){
    throw new Error('Nothing is filled in, so there is nothing to save. Press Start over to research your brand again, or fill in your name and details and save.');
   }
-  // Required: name, phone, email, brokerage and license. They print on every post, so a campaign
-  // cannot run without them. Everything else can be ticked as "don't have it" and left empty.
-  const noWebsite=!!(fields.noWebsite&&fields.noWebsite.checked),noInstagram=!!(fields.noInstagram&&fields.noInstagram.checked),noBrokerLicense=!!(fields.noBrokerLicense&&fields.noBrokerLicense.checked);
-  const websiteRaw=noWebsite?'':String(fields.website.value||'').trim(),brandLinkRaw=noInstagram?'':String(fields.brandLink.value||'').trim();
-  const website=websiteRaw?normalizeWebLink(websiteRaw):'',brandLink=brandLinkRaw?normalizeWebLink(brandLinkRaw):'';
+  // Required: name, phone, email, Instagram, brokerage and license. They are what every post
+  // carries or posts to, so a campaign cannot run without them. Everything else can be ticked as
+  // "don't have it" and left empty.
+  const noWebsite=!!(fields.noWebsite&&fields.noWebsite.checked),noBrokerLicense=!!(fields.noBrokerLicense&&fields.noBrokerLicense.checked);
+  const websiteRaw=noWebsite?'':String(fields.website.value||'').trim();
+  const website=websiteRaw?normalizeWebLink(websiteRaw):'';
   if(websiteRaw&&website===null)throw new Error('That website address doesn’t look right. Fix it, or tick “I don’t have a website”.');
-  if(brandLinkRaw&&brandLink===null)throw new Error('That Instagram or brand guide link doesn’t look right. Fix it, or tick “No Instagram or brand guide”.');
   const name=fields.agent.value.trim(),company=fields.company.value.trim(),market=fields.market.value.trim();
   const phone=fields.phone?fields.phone.value.trim():'',email=fields.email?fields.email.value.trim():'',license=fields.license.value.trim();
-  const lacks=[['your name',name],['your phone number',phone],['your email address',email],['your brokerage',company],['your license number',license]].filter(([,v])=>!v).map(([l])=>l);
-  if(lacks.length)throw new Error('Add '+(lacks.length>1?lacks.slice(0,-1).join(', ')+' and '+lacks.slice(-1):lacks[0])+' before saving. They go on every post, so a campaign can’t run without them.');
+  // Instagram is required: a campaign posts there, so a handle (or the profile link) has to be on
+  // the kit. A link is turned into the handle the post writer expects, and both are kept.
+  const igRaw=fields.instagramLink?fields.instagramLink.value.trim():String((state.brand||{}).instagram||'');
+  const igLink=igRaw.match(/instagram\.com\/([A-Za-z0-9._]+)/i),igHandle=igLink?igLink[1]:igRaw.replace(/^@+/,'').replace(/\/+$/,'').trim();
+  const igOk=/^[A-Za-z0-9._]{1,40}$/.test(igHandle);
+  if(igRaw&&!igOk)throw new Error('Add your Instagram handle (@yourname) or your profile link, such as instagram.com/yourname.');
+  const lacks=[['your name',name],['your phone number',phone],['your email address',email],['your Instagram',igOk?igHandle:''],['your brokerage',company],['your license number',license]].filter(([,v])=>!v).map(([l])=>l);
+  if(lacks.length)throw new Error('Add '+(lacks.length>1?lacks.slice(0,-1).join(', ')+' and '+lacks.slice(-1):lacks[0])+' before saving. '+(lacks.length>1?'They are':'It is')+' what every post carries, so a campaign can’t run without '+(lacks.length>1?'them':'it')+'.');
   if(email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))throw new Error('That email address doesn’t look right.');
-  const brand={...state.brand,email,phone,website,brandLink,market,license,colours:fields.colours.value.trim(),voice:fields.voice.value.trim()};
+  const brand={...state.brand,email,phone,website,market,license,instagram:igHandle,brandLink:igHandle?'https://www.instagram.com/'+igHandle:'',colours:fields.colours.value.trim(),voice:fields.voice.value.trim()};
   // The "I don't have it" answers are kept on the account, so Resmara never asks again - not for
   // the website, not on the next campaign, not after Research again.
-  brand.noWebsite=noWebsite;brand.noInstagram=noInstagram;brand.noBrokerLicense=noBrokerLicense;
+  brand.noWebsite=noWebsite;brand.noBrokerLicense=noBrokerLicense;brand.noInstagram=false;
   brand.brokerLicense=noBrokerLicense?'':(fields.brokerLicense?fields.brokerLicense.value.trim():'');
   if(fields.voiceOfClient)brand.voiceOfClient=fields.voiceOfClient.value.trim();
   if(fields.ownTag)brand.ownTag=fields.ownTag.value.trim()?'#'+fields.ownTag.value.trim().replace(/^#+/,'').replace(/[^A-Za-z0-9_]/g,''):'';

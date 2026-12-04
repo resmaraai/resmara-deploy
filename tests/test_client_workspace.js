@@ -274,21 +274,30 @@ async function after(promiseDelay) {
   ok('an uploaded logo still wins over the researched one', run('brandKitData()').logo === 'data:image/png;base64,AAA');
 
   // ---- 6b. required vs optional on My Brand ------------------------------
-  console.log('\n[the five required facts are marked, the rest can say "I don\'t have it"]');
+  console.log('\n[the six required facts are marked; the rest can say they do not have it]');
   run(`state = ${JSON.stringify({ name: 'Daniel Lee', clientSignedIn: true, brand: {
         agent: 'Daniel Lee', email: 'dan@example.com', phone: '530-555-0101', company: 'Shasta SIR',
-        license: '02123456', website: '', build: { status: 'done' }, missing: [] } })}`);
+        license: '02123456', instagram: 'jamiecarterhomes', website: '', build: { status: 'done' }, missing: [] } })}`);
   const kitHtml = run('brandKitSections(brandKitData())');
-  ok('exactly five fields are marked Required', (kitHtml.match(/class="mb-field req"/g) || []).length === 5,
+  ok('exactly six fields are marked Required', (kitHtml.match(/class="mb-field req"/g) || []).length === 6,
      String((kitHtml.match(/class="mb-field req"/g) || []).length));
-  ok('  ...and each is required in the browser too', (kitHtml.match(/ required>/g) || []).length === 5,
+  ok('  ...and each is required in the browser too', (kitHtml.match(/ required>/g) || []).length === 6,
      String((kitHtml.match(/ required>/g) || []).length));
-  ok('the required five are name, phone, email, brokerage and license',
-     ['agent', 'phone', 'email', 'company', 'license'].every(n => new RegExp(`name="${n}"[^>]* required`).test(kitHtml)));
+  ok('the required six are name, phone, email, Instagram, brokerage and license',
+     ['agent', 'phone', 'email', 'instagramLink', 'company', 'license'].every(n => new RegExp(`name="${n}"[^>]* required`).test(kitHtml)));
+  ok('Instagram cannot be declined (a campaign posts there)',
+     !/name="noInstagram"/.test(kitHtml) && /Instagram/.test(kitHtml));
   ok('the website is optional and can be answered "I don’t have a website"',
      /name="noWebsite"/.test(kitHtml) && /I don’t have a website/.test(kitHtml) && !/name="website"[^>]* required/.test(kitHtml));
-  ok('Instagram and the broker licence can be answered too',
-     /name="noInstagram"/.test(kitHtml) && /name="noBrokerLicense"/.test(kitHtml));
+  ok('the broker licence can be answered too', /name="noBrokerLicense"/.test(kitHtml));
+  ok('an Instagram handle shows in the box, and a profile link counts as one',
+     run(`brandKitData().instagramLink`) === '@jamiecarterhomes',
+     String(run('brandKitData().instagramLink')));
+  run(`state = ${JSON.stringify({ name: 'Daniel Lee', clientSignedIn: true, brand: {
+        agent: 'Daniel Lee', brandLink: 'https://www.instagram.com/danlee.homes' } })}`);
+  ok('  ...a kit with only the profile link still fills the box',
+     run('brandKitData().instagramLink') === 'https://www.instagram.com/danlee.homes',
+     String(run('brandKitData().instagramLink')));
   ok('a required fact that is missing is named in words',
      /We couldn’t find your/.test(run("brandMissingLine(['email','phone'])")));
 
@@ -297,7 +306,7 @@ async function after(promiseDelay) {
   ok('My Brand waits, blurred, while the kit is still building',
      /function brandBuildWatch/.test(markup) && /function brandBuilding/.test(markup) &&
      /#content\.mb-waiting form\.mb\{filter:blur/.test(styles));
-  ok('saving refuses a kit without the required five',
+  ok('saving refuses a kit without the required six',
      /your broker/.test(markup) && /license number/.test(markup) && /noWebsite/.test(markup));
   ok('My Brand carries a visible Start over control',
      /class="mb-research mb-startover"[^>]*onclick="brandStartOver\(\)"[^>]*>Start over</.test(markup));
