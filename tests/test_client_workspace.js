@@ -225,6 +225,19 @@ async function after(promiseDelay) {
   ok('second press hides it again', input.type === 'password', input.type);
   ok('the button says Show', String(btn.textContent) === 'Show', String(btn.textContent));
 
+  // ---- 6. a researched logo and headshot are shown -----------------------
+  console.log('\n[a researched logo and headshot reach My Brand]');
+  run(`state = ${JSON.stringify({ name: 'Daniel Lee', clientSignedIn: true,
+        brand: { agent: 'Daniel Lee', logoUrl: 'https://example.test/logo.png',
+                 headshotUrl: 'https://example.test/face.jpg' }, brandMedia: {} })}`);
+  const brandKit = run('brandKitData()');
+  ok('the logo found by research is shown', brandKit.logo === 'https://example.test/logo.png', brandKit.logo);
+  ok('the headshot found by research is shown', brandKit.headshot === 'https://example.test/face.jpg', brandKit.headshot);
+  run(`state = ${JSON.stringify({ name: 'Daniel Lee', clientSignedIn: true,
+        brand: { agent: 'Daniel Lee', logoUrl: 'https://example.test/logo.png', logoId: 'logo-1' },
+        brandMedia: { 'logo-1': 'data:image/png;base64,AAA' } })}`);
+  ok('an uploaded logo still wins over the researched one', run('brandKitData()').logo === 'data:image/png;base64,AAA');
+
   const markup = fs.readFileSync(path.join(__dirname, '..', 'static', 'homepage.js'), 'utf8');
   ok('My Brand carries a visible Start over control',
      /class="mb-research mb-startover"[^>]*onclick="brandStartOver\(\)"[^>]*>Start over</.test(markup));
