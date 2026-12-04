@@ -39,7 +39,7 @@ def _startup_migrations() -> None:
 
 
 @app.on_event("startup")
-def _startup_adopt_orphaned_builds() -> None:
+async def _startup_adopt_orphaned_builds() -> None:
     """A build a previous process left running is marked failed, at once, by name.
 
     A deploy swaps the process and takes the background task with it; without this the campaign
@@ -49,7 +49,7 @@ def _startup_adopt_orphaned_builds() -> None:
     """
     from app.services.build_watchdog import adopt_orphaned_builds
     try:
-        adopted = adopt_orphaned_builds(PROCESS_STARTED_AT)
+        adopted = await adopt_orphaned_builds(PROCESS_STARTED_AT)
         if adopted:
             print(f"[resmara] adopted {len(adopted)} build(s) a restart left running: {adopted}")
     except Exception as exc:  # noqa: BLE001 - a watchdog must never stop the app from serving
