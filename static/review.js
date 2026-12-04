@@ -203,7 +203,7 @@ function reviewCheck(k,v){const r=activeReview();if(r.approved)return;r[k]=v;per
 function editCampaignItem(i){
  const r=activeReview(),it=r.items[i],slot=reviewSlot(r,it),brand=r.brandProfile||campaignBrandProfile();
  const locked=r.approved||r.calendarApproved,disabled=locked?'disabled':'',ad=it.kind==='Meta ad';const isVid=it.kind==='Video post'||(ad&&it.adType==='video');const firstPost=!ad&&it.day===Math.min(...r.items.filter(x=>x.kind!=='Meta ad').map(x=>x.day));const showVid=false; // Video is parked until after launch.
- show(`<span class="eyebrow">${esc(it.kind)} · ${ad?'Days 1–14':'Day '+it.day}</span><h2>${esc(it.title)}</h2>${showVid?`<label class="field video-link-field">Link to video<input form="post-form" name="videoUrl" type="url" placeholder="Paste a Dropbox, Google Drive, Fotello or Aryeo video link" value="${esc(r.videoUrl||'')}" ${disabled}></label><p class="fine">${r.videoUrl?'Found in your listing link. Your video runs as the ad and goes out once as your first post.':'No video in your listing link. Paste one to use it for your ad and first post. Without one, they use photos.'}</p>`:''}<div class="ei-split"><div class="ei-media"><div class="review-preview" style="--agent-colour:${/^#[0-9a-f]{6}$/i.test(brand.colour)?brand.colour:'#143a50'}">${ad&&it.images&&it.images.length>1?carouselViewer(it.images):isVid?`<span class="creative-frame video-thumb"><img src="${esc(mediaPath(it.image))}" alt="Video thumbnail"><span class="play-btn" aria-hidden="true">▶</span></span><p class="fine">Video: the thumbnail is taken from your video, with no text added.</p>`:it.image?(/sample\/post-|designed/.test(it.image)||it.designed?`<span class="creative-frame designed"><img src="${esc(mediaPath(it.image))}" alt="Designed post"></span>`:`<span class="creative-frame"><img src="${esc(mediaPath(it.image))}" alt="Campaign creative">${it.overlay?`<em class="post-overlay">${esc(it.overlay)}</em>`:''}${it.kicker?`<span class="post-kicker">${esc(it.kicker)}</span>`:''}</span>`):'<p class="fine">No photo selected yet.</p>'}</div>${it.room?`<p class="fine">Photo: ${esc(it.room)} — the copy above is written for this photo.</p>`:''}</div><div class="ei-side"><p class="sp-when">◷ ${esc(reviewDateLabel(slot.date,slot.time,r.scope.zone))}</p><p class="fine">${esc(it.visualBrief||'Sample creative preview.')}</p><form id="post-form" onsubmit="event.preventDefault();saveReviewItem(${i},this)"><label class="field">Title<input name="title" required value="${esc(it.title)}" ${disabled}></label><label class="field">Caption<textarea name="caption" required ${disabled}>${esc(it.caption)}</textarea></label>${locked?'':`${isVid?'':'<label class="field">Upload a replacement photo<input name="photo" type="file" accept="image/*"></label><p class="fine">Resmara resizes and compresses it to a JPEG so it’s ready for Instagram and Facebook.</p>'}${ad?'':`<label class="field">Publishing date<input name="publishDate" type="date" required min="${esc(r.scope.start)}" max="${esc(reviewSlot(r,{day:14}).date)}" value="${esc(slot.date)}"></label><label class="field">Publishing time (${esc(r.scope.zone)})<input name="publishTime" type="time" required value="${esc(slot.time)}"></label><p class="fine">Choosing a date with another post swaps their slots.</p>`}`}<p class="fine" role="alert"></p><div class="modal-actions"><button type="button" class="nc-cancel" onclick="modal.close()">Close</button>${locked?downloadPostButton(it,i)+withdrawButton(it,i):'<button>Save and mark reviewed ✓</button>'}</div></form></div></div>`);
+ show(`<span class="eyebrow">${esc(it.kind)} · ${ad?'Days 1–14':'Day '+it.day}</span><h2>${esc(it.title)}</h2>${showVid?`<label class="field video-link-field">Link to video<input form="post-form" name="videoUrl" type="url" placeholder="Paste a Dropbox, Google Drive, Fotello or Aryeo video link" value="${esc(r.videoUrl||'')}" ${disabled}></label><label class="field">Or upload a video<input type="file" accept="video/mp4,video/quicktime,video/webm" ${disabled} onchange="uploadCampaignVideo(this)"></label><p class="fine" data-video-status></p><p class="fine">${r.videoUrl?'Found in your listing link. Your video runs as the ad and goes out once as your first post.':'No video in your listing link. Paste one to use it for your ad and first post. Without one, they use photos.'}</p>`:''}<div class="ei-split"><div class="ei-media"><div class="review-preview" style="--agent-colour:${/^#[0-9a-f]{6}$/i.test(brand.colour)?brand.colour:'#143a50'}">${ad&&it.images&&it.images.length>1?carouselViewer(it.images):isVid?`<span class="creative-frame video-thumb"><img src="${esc(mediaPath(it.image))}" alt="Video thumbnail"><span class="play-btn" aria-hidden="true">▶</span></span><p class="fine">Video: the thumbnail is taken from your video, with no text added.</p>`:it.image?(/sample\/post-|designed/.test(it.image)||it.designed?`<span class="creative-frame designed"><img src="${esc(mediaPath(it.image))}" alt="Designed post"></span>`:`<span class="creative-frame"><img src="${esc(mediaPath(it.image))}" alt="Campaign creative">${it.overlay?`<em class="post-overlay">${esc(it.overlay)}</em>`:''}${it.kicker?`<span class="post-kicker">${esc(it.kicker)}</span>`:''}</span>`):'<p class="fine">No photo selected yet.</p>'}</div>${it.room?`<p class="fine">Photo: ${esc(it.room)} — the copy above is written for this photo.</p>`:''}</div><div class="ei-side"><p class="sp-when">◷ ${esc(reviewDateLabel(slot.date,slot.time,r.scope.zone))}</p><p class="fine">${esc(it.visualBrief||'Sample creative preview.')}</p><form id="post-form" onsubmit="event.preventDefault();saveReviewItem(${i},this)"><label class="field">Title<input name="title" required value="${esc(it.title)}" ${disabled}></label><label class="field">Caption<textarea name="caption" required ${disabled}>${esc(it.caption)}</textarea></label>${locked?'':`${isVid?'':'<label class="field">Upload a replacement photo<input name="photo" type="file" accept="image/*"></label><p class="fine">Resmara resizes and compresses it to a JPEG so it’s ready for Instagram and Facebook.</p>'}${ad?'':`<label class="field">Publishing date<input name="publishDate" type="date" required min="${esc(r.scope.start)}" max="${esc(reviewSlot(r,{day:14}).date)}" value="${esc(slot.date)}"></label><label class="field">Publishing time (${esc(r.scope.zone)})<input name="publishTime" type="time" required value="${esc(slot.time)}"></label><p class="fine">Choosing a date with another post swaps their slots.</p>`}`}<p class="fine" role="alert"></p><div class="modal-actions"><button type="button" class="nc-cancel" onclick="modal.close()">Close</button>${locked?downloadPostButton(it,i)+withdrawButton(it,i):'<button>Save and mark reviewed ✓</button>'}</div></form></div></div>`);
 }
 function postDay(r,date){
  const day=1+(Date.parse(date)-Date.parse(r.scope.start))/86400000;
@@ -239,11 +239,18 @@ async function saveReviewItem(i,form){
   const date=form.elements.publishDate?.value,time=form.elements.publishTime?.value;
   const oldTime=reviewSlot(r,item).time;
   if(date)moveReviewPost(r,i,date);
-  if(form.elements.videoUrl)applyCampaignVideo(r,form.elements.videoUrl.value.trim());
+  const videoEdited=Boolean(form.elements.videoUrl);
+  if(videoEdited)applyCampaignVideo(r,form.elements.videoUrl.value.trim());
   Object.assign(item,{title:form.elements.title.value,caption:form.elements.caption.value,image,reviewed:true});
   if(time&&(!date||date===reviewSlot(r,before[i]).date||time!==oldTime))item.time=time;
   // Approving this post is a backend call when the campaign is backed by a real boost.
   const boostId=reviewCampaignBoostId(),postId=item.postId??item.post_id;
+  // The video link (typed or uploaded) lives on the boost; before this it existed only in this
+  // browser's review state, so the build and the ad never saw it (Adam, 4 Dec).
+  if(window.RM&&boostId!=null&&videoEdited){
+   try{await RM.setLaunchDetails(boostId,{video_url:r.videoUrl||''})}
+   catch(e){r.items=before;throw new Error('Couldn’t save the video link: '+e.message)}
+  }
   if(window.RM&&boostId!=null&&postId!=null){
    try{await RM.approvePost(postId)}
    catch(e){r.items=before;throw new Error('Couldn’t approve this post: '+e.message)}
@@ -748,6 +755,23 @@ function applyCampaignVideo(r,url){
  if(ad){ad.adType=url?'video':'photo';ad.title=url?'Video ad':'Photo ad'}
  posts.forEach(p=>{if(p.kind==='Video post'&&p!==first)p.kind='Photo post'});
  if(first){first.kind=url?'Video post':'Photo post';if(url&&first.title==='Just listed')first.title='Video tour';if(!url&&first.title==='Video tour')first.title='Just listed'}
+}
+// Direct video upload: the file becomes the campaign's video asset and the boost's video_url, so an
+// agent without a hosted video link is not stuck with photos. The external-link box beside it is the
+// other half of the same choice (Adam, 4 Dec).
+async function uploadCampaignVideo(input){
+ const file=input.files&&input.files[0];if(!file)return;
+ const boostId=reviewCampaignBoostId(),status=document.querySelector('[data-video-status]');
+ if(boostId==null){if(status)status.textContent='Start the campaign first, then upload its video.';input.value='';return}
+ if(file.size>24*1024*1024){if(status)status.textContent='That video is over the 24 MB limit. Paste a Dropbox, Google Drive, Fotello or Aryeo link instead.';input.value='';return}
+ if(status)status.textContent='Uploading your video…';
+ try{
+  const res=await RM.uploadPhoto(file,boostId,'video');
+  const url=(res&&res.url)||'';
+  if(!url)throw new Error('The upload did not return a link.');
+  await RM.setLaunchDetails(boostId,{video_url:url});
+  applyCampaignVideo(activeReview(),url);persist();details(ReviewStudio.active);toast('Video uploaded. It is your ad and your first post.');
+ }catch(e){if(status)status.textContent=(e&&e.message)||'Could not upload that video.';input.value='';}
 }
 // The top of the calendar: one clear instruction box (before launch), then the facts on one row.
 // Right of the address on a live campaign: when it goes (or went) live, and when it was approved.

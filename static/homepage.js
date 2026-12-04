@@ -247,9 +247,10 @@ const FB_TERMS = '<label class="terms-agree" style="display:flex;gap:10px;align-
  + '<a href="privacy.html" target="_blank" rel="noopener" style="color:#12354d;font-weight:700;text-decoration:underline">Privacy Policy</a>, including the '
  + '<b>arbitration agreement and class action waiver</b> in section 17 of the Terms.</span></label>';
 
-// Marketing tips: ticked by default, untick to say no (Adam, 25 Nov). Account emails always go.
+// Marketing tips: unticked by default, so the agent opts in themselves. Pre-ticked marketing
+// consent is illegal in Utah and New York (Adam, 4 Dec). Account emails always go.
 const FB_TIPS = '<label class="terms-agree" style="display:flex;gap:10px;align-items:flex-start;margin:10px 0 4px;font-size:14px;line-height:1.45;color:#12354d;cursor:pointer">'
- + '<input type="checkbox" id="fbTips" checked style="margin-top:3px;width:18px;height:18px;flex:0 0 18px">'
+ + '<input type="checkbox" id="fbTips" style="margin-top:3px;width:18px;height:18px;flex:0 0 18px">'
  + '<span>Send me marketing tips for my listings. Unsubscribe any time.</span></label>';
 
 function fbLoginPopup() {
@@ -523,7 +524,7 @@ function brandKitData(){
  const palette=b.palette||(b.colours?String(b.colours).split(/[,\s]+/).filter(x=>/^#?[0-9a-f]{6}$/i.test(x)).map((h,i)=>[['Primary','Accent','Text','Tint','Page'][i]||'Colour',h[0]==='#'?h:'#'+h]):null)||d.palette||[];
  return {demo,agent:b.agent||state.name||d.agent||'',email:b.email||'',brokerage:b.brokerage||b.company||state.company||d.brokerage||'',license:b.license||d.license||'',website:b.website||d.website||'',market:b.market||d.market||'',brandLink:b.brandLink||(b.instagram?'https://www.instagram.com/'+b.instagram:'')||d.brandLink||'',
   instagram:b.instagram||'',instagramLink:b.instagram?'@'+String(b.instagram).replace(/^@/,''):(/instagram\.com/i.test(String(b.brandLink||''))?b.brandLink:''),
-  noWebsite:!!b.noWebsite,noInstagram:!!b.noInstagram,noBrokerLicense:!!b.noBrokerLicense,
+  noWebsite:!!b.noWebsite,noInstagram:!!b.noInstagram,noBrokerLicense:!!b.noBrokerLicense,noBrokerage:!!b.noBrokerage,
   palette,fonts:b.fonts||d.fonts||['Playfair Display','Jost'],voice:b.voice||d.voice||'',use:b.use||d.use||[],avoid:b.avoid||d.avoid||[],theme:b.theme||'Match my brand',legal:b.legal||d.legal||[],sources:b.sources||d.sources||[],researched:b.researched||d.researched||'',
   ownTag:b.ownTag||'',note:b.note||'',phone:b.phone||d.phone||'',brokerLicense:b.brokerLicense||d.brokerLicense||'',voiceOfClient:b.voiceOfClient||d.voiceOfClient||'',factSources:b.factSources||{},confidence:b.confidence||{},postingHabits:b.postingHabits||'',missing:demo?[]:(b.build?(b.missing||[]):[]),built:!!b.build,
   logo:state.brandMedia?.[b.logoId]||b.logoUrl||'',headshot:state.brandMedia?.[b.headshotId]||b.headshotUrl||''};
@@ -537,7 +538,7 @@ function brandKitSections(k){
  const img=(kind,label,url,found)=>`<div class="mb-asset"><div class="mb-asset-img ${kind}">${kind==='logo'?`<span class="mb-mono">${esc(initials)}</span>`:'<span class="mb-face"></span>'}${url?`<img src="${esc(url)}" alt="${label}" onerror="this.remove()">`:""}</div><div><b>${label}</b><small>${url||k.demo?found:'Not found yet. Add one.'}</small><label class="mb-replace">Replace<input name="${kind}" type="file" accept="image/png,image/jpeg,image/webp" hidden></label></div></div>`;
   return `
   <header class="mb-head"><div class="mb-id">${k.logo?`<img src="${esc(k.logo)}" alt="Logo">`:`<span class="mb-mono lg">${esc(initials)}</span>`}<div><b>${esc(k.brokerage||k.agent)}</b><small>${esc(k.agent)}${k.market?' · '+esc(k.market):''}</small></div></div><span class="mb-tag">BRAND KIT</span></header>${k.note?`<p class="notice checkout-notice mb-note">${esc(k.note)}</p>`:""}
-  <section class="mb-sec"><h4>YOU</h4><div class="mb-grid">${field('agent','Agent name',k.agent,'Website','text',true)}${field('phone','Phone',k.phone,brandSrc(k,'phone'),'tel',true)}${field('email','Email address',k.email,'','email',true)}${field('instagramLink','Instagram',k.instagramLink,'','text',true)}${field('company','Brokerage',k.brokerage,brandSrc(k,'company')||(k.brokerage&&!k.built?'Brokerage profile':''),'text',true)}${field('license','License number',k.license,brandSrc(k,'license')||(k.license&&!k.built?'Brokerage profile':''),'text',true)}</div><p class="fine mb-need">Your name, phone, email, Instagram, brokerage and license number are what every post carries or posts to, so a campaign can’t run until all six are in. Everything else is optional: tick the box if you don’t have it.</p>${k.missing.length?`<p class="mb-missing">${brandMissingLine(k.missing)}</p>`:''}</section>
+  <section class="mb-sec"><h4>YOU</h4><div class="mb-grid">${field('agent','Agent name',k.agent,'Website','text',true)}${field('phone','Phone',k.phone,brandSrc(k,'phone'),'tel',true)}${field('email','Email address',k.email,'','email',true)}${field('instagramLink','Instagram',k.instagramLink,'','text',true)}${opt('company','Brokerage',k.brokerage,brandSrc(k,'company')||(k.brokerage&&!k.built?'Brokerage profile':''),'text','noBrokerage','I’m independent (no brokerage)',k.noBrokerage)}${field('license','License number',k.license,brandSrc(k,'license')||(k.license&&!k.built?'Brokerage profile':''),'text',true)}</div><p class="fine mb-need">Your name, phone, email, Instagram and license number are what every post carries or posts to, so a campaign can’t run until all five are in. Brokerage, website, markets and broker licence are optional: tick the box if you’re independent or don’t have it.</p>${k.missing.length?`<p class="mb-missing">${brandMissingLine(k.missing)}</p>`:''}</section>
   <section class="mb-sec"><h4>ONLINE, IF YOU HAVE IT</h4><div class="mb-grid">${opt('website','Website',k.website,'','url','noWebsite','I don’t have a website',k.noWebsite)}${opt('brokerLicense','Broker license number',k.brokerLicense,brandSrc(k,'brokerLicense'),'text','noBrokerLicense','I don’t know it',k.noBrokerLicense)}${field('market','Markets you serve',k.market,'Your listings')}</div></section>
   <section class="mb-sec vc-sec"><h4>VOICE OF THE CLIENT</h4><textarea name="voiceOfClient" rows="6" placeholder="How you come across, what it’s like to work with you, the areas you serve and how you talk online.">${esc(k.voiceOfClient)}</textarea><p class="vc-note">Resmara reads this every time it writes your posts, captions, ad and listing page. Rewrite it any time.</p></section>
   <section class="mb-sec"><h4>LOGO &amp; HEADSHOT</h4><div class="mb-assets">${img('logo','Logo',k.logo,'Found on your website')}${img('headshot','Headshot',k.headshot,'Found on your brokerage profile')}</div></section>
@@ -555,7 +556,7 @@ function brandMissingLine(m){const names={agent:'name',email:'email address',pho
 // "I don't have a website" (and the like): the box empties and greys out, so nothing keeps
 // asking for information the agent has told us doesn't exist.
 function brandNoneToggle(box){
- const input=document.querySelector('form.mb [name="'+({noWebsite:'website',noBrokerLicense:'brokerLicense'}[box.name]||'')+'"]');
+ const input=document.querySelector('form.mb [name="'+({noWebsite:'website',noBrokerLicense:'brokerLicense',noBrokerage:'company'}[box.name]||'')+'"]');
  if(!input)return;
  input.disabled=!!box.checked; if(box.checked)input.value='';
  brandMarkDirty();
@@ -809,11 +810,13 @@ async function saveBrandProfile(event,form,onboarding){
   // Required: name, phone, email, Instagram, brokerage and license. They are what every post
   // carries or posts to, so a campaign cannot run without them. Everything else can be ticked as
   // "don't have it" and left empty.
-  const noWebsite=!!(fields.noWebsite&&fields.noWebsite.checked),noBrokerLicense=!!(fields.noBrokerLicense&&fields.noBrokerLicense.checked);
+  const noWebsite=!!(fields.noWebsite&&fields.noWebsite.checked),noBrokerLicense=!!(fields.noBrokerLicense&&fields.noBrokerLicense.checked),noBrokerage=!!(fields.noBrokerage&&fields.noBrokerage.checked);
   const websiteRaw=noWebsite?'':String(fields.website.value||'').trim();
   const website=websiteRaw?normalizeWebLink(websiteRaw):'';
   if(websiteRaw&&website===null)throw new Error('That website address doesn’t look right. Fix it, or tick “I don’t have a website”.');
-  const name=fields.agent.value.trim(),company=fields.company.value.trim(),market=fields.market.value.trim();
+  // An independent agent has no brokerage to print; the kit says so, so the closing line reads
+  // "Independent" instead of MISSING.
+  const name=fields.agent.value.trim(),company=noBrokerage?'Independent':fields.company.value.trim(),market=fields.market.value.trim();
   const phone=fields.phone?fields.phone.value.trim():'',email=fields.email?fields.email.value.trim():'',license=fields.license.value.trim();
   // Instagram is required: a campaign posts there, so a handle (or the profile link) has to be on
   // the kit. A link is turned into the handle the post writer expects, and both are kept.
@@ -827,7 +830,7 @@ async function saveBrandProfile(event,form,onboarding){
   const brand={...state.brand,email,phone,website,market,license,instagram:igHandle,brandLink:igHandle?'https://www.instagram.com/'+igHandle:'',colours:fields.colours.value.trim(),voice:fields.voice.value.trim()};
   // The "I don't have it" answers are kept on the account, so Resmara never asks again - not for
   // the website, not on the next campaign, not after Research again.
-  brand.noWebsite=noWebsite;brand.noBrokerLicense=noBrokerLicense;brand.noInstagram=false;
+  brand.noWebsite=noWebsite;brand.noBrokerLicense=noBrokerLicense;brand.noBrokerage=noBrokerage;brand.noInstagram=false;
   brand.brokerLicense=noBrokerLicense?'':(fields.brokerLicense?fields.brokerLicense.value.trim():'');
   if(fields.voiceOfClient)brand.voiceOfClient=fields.voiceOfClient.value.trim();
   if(fields.ownTag)brand.ownTag=fields.ownTag.value.trim()?'#'+fields.ownTag.value.trim().replace(/^#+/,'').replace(/[^A-Za-z0-9_]/g,''):'';
@@ -921,8 +924,17 @@ function workspaceTour(step=0){
  tip.setAttribute('aria-label','Dashboard tour');
  tip.innerHTML=`<span class="eyebrow">DASHBOARD TOUR · ${step+1} OF ${steps.length}</span><h2>${title}</h2><p>${description}</p><div class="modal-actions"><button class="alt" onclick="${step?'workspaceTour('+(step-1)+')':'finishWorkspaceTour()'}">${step?'Back':'Skip tour'}</button><button class="campaign-primary" onclick="${step===steps.length-1?'finishWorkspaceTour()':'workspaceTour('+(step+1)+')'}">${step===steps.length-1?'Finish tour ✓':'Next'}</button></div>`;
  document.body.append(tip);
+ // On a wide screen #content moves aside for the tour panel (body.tour-open in homepage.css), so
+ // the tutorial sits beside the page it describes instead of on top of it (Adam, 4 Dec).
+ document.body.classList.add('tour-open');
  target.scrollIntoView({block:'center'});
  function place(){
+  if(innerWidth>=1100){
+   tip.style.left='auto';tip.style.right='20px';
+   tip.style.top=Math.max(20,Math.round((innerHeight-tip.offsetHeight)/2))+'px';
+   return;
+  }
+  tip.style.right='';
   const rect=target.getBoundingClientRect();
   const left=Math.max(12,Math.min(rect.left,innerWidth-tip.offsetWidth-12));
   const below=rect.bottom+12;
@@ -935,6 +947,7 @@ function workspaceTour(step=0){
  addEventListener('scroll',place,true);addEventListener('resize',place);addEventListener('keydown',onKey);
  workspaceTourCleanup=()=>{
   observer.disconnect();target.classList.remove('workspace-tour-target');tip.remove();
+  document.body.classList.remove('tour-open');
   removeEventListener('scroll',place,true);removeEventListener('resize',place);removeEventListener('keydown',onKey);
   workspaceTourCleanup=null;
  };
