@@ -365,6 +365,12 @@
     return request('/api/boosts/' + segment(id));
   }
 
+  // The listing link, click destination and video are facts on the boost; the build and the ad
+  // read them from there, not from the browser.
+  function setLaunchDetails(id, data) {
+    return json('/api/boosts/' + segment(id) + '/launch-details', 'PATCH', data || {});
+  }
+
   // Hiding and deleting are the two ways a customer clears their list. Hiding is reversible and
   // keeps the campaign and its report; deleting removes Resmara's copy of the campaign.
   function hideBoost(id, hidden) {
@@ -786,6 +792,7 @@
     boosts: boosts,
     boost: boost,
     hideBoost: hideBoost,
+    setLaunchDetails: setLaunchDetails,
     setUntilSold: setUntilSold,
     deleteBoost: deleteBoost,
     createBoost: createBoost,

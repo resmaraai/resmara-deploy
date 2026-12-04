@@ -155,6 +155,25 @@ async function run() {
     ok('a second open does not fetch again once the ad is there', asked === 1, 'fetches ' + asked);
   }
 
+  console.log('\na video can be uploaded, not only linked');
+  {
+    const r = freshReview({ items: [
+      { kind: 'Meta ad', day: 1, title: 'Photo ad', adType: 'photo' },
+      { id: 1, day: 1, title: 'Just listed', kind: 'Photo post' },
+    ] });
+    const calls = [];
+    sandbox.RM = {
+      uploadPhoto: (file, boostId, kind) => { calls.push(['upload', kind, boostId]); return Promise.resolve({ url: 'https://cdn.example/v.mp4' }); },
+      setLaunchDetails: (boostId, data) => { calls.push(['details', boostId, data.video_url]); return Promise.resolve({}); },
+    };
+    await sandbox.uploadCampaignVideo({ files: [{ size: 1024, name: 'tour.mp4' }], value: 'x' });
+    ok('the video file is uploaded as a video asset', calls.some(c => c[0] === 'upload' && c[1] === 'video' && c[2] === 44), JSON.stringify(calls));
+    ok('the uploaded URL is saved on the boost', calls.some(c => c[0] === 'details' && c[2] === 'https://cdn.example/v.mp4'), JSON.stringify(calls));
+    ok('the campaign now has a video ad', r.videoUrl === 'https://cdn.example/v.mp4' && (r.items.find(i => i.kind === 'Meta ad') || {}).adType === 'video', r.videoUrl);
+  }
+  ok('a pasted video link is saved on the boost, not just in the browser',
+     /setLaunchDetails\(boostId,\{video_url/.test(SRC));
+
   console.log('');
   console.log(checks + ' checks, ' + failures + ' failed.');
   if (failures) { console.log('REVIEW-AD TESTS FAILED'); process.exit(1); }
