@@ -26,8 +26,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app.main import app  # noqa: E402
 from datetime import datetime, timedelta  # noqa: E402
 
-from app.db.session import (Asset, Base, Boost, PasswordReset, Post, SessionLocal, User,  # noqa: E402
-                            engine)
+from app.db.session import (AdAccount, Asset, Base, Boost, MetaConnection, PasswordReset, Post,  # noqa: E402
+                            SessionLocal, User, engine)
 from app.db.migrate import migrate  # noqa: E402
 
 Base.metadata.create_all(bind=engine)
@@ -84,6 +84,13 @@ db.add(Asset(user_id=member_id, boost_id=boost_id, filename=photo_file,
              url=f"/uploads/{photo_file}", original_name="probe.jpg", kind="photo", data=b"\xff\xd8"))
 db.add(PasswordReset(user_id=member_id, token_hash="x" * 64,
                      expires_at=datetime.utcnow() + timedelta(minutes=30)))
+# A Meta-connected account: meta_connections.ad_account_id is NO ACTION on Postgres, so
+# deleting the ad account before the connection made the Team-room delete 500 in production.
+meta_acct = AdAccount(user_id=member_id, platform="meta", advertiser_id="act_probe")
+db.add(meta_acct)
+db.flush()
+db.add(MetaConnection(user_id=member_id, fb_user_id="probe-fb", fb_user_name="Probe",
+                      ad_account_id=meta_acct.id))
 db.commit()
 db.close()
 
@@ -136,6 +143,10 @@ check("their posts are gone", db.query(Post).filter(Post.boost_id == boost_id).c
 check("their photos are gone", db.query(Asset).filter(Asset.user_id == member_id).count() == 0)
 check("their reset tokens are gone",
       db.query(PasswordReset).filter(PasswordReset.user_id == member_id).count() == 0)
+check("their Meta connection is gone",
+      db.query(MetaConnection).filter(MetaConnection.user_id == member_id).count() == 0)
+check("their ad account is gone",
+      db.query(AdAccount).filter(AdAccount.user_id == member_id).count() == 0)
 db.close()
 check("the photo file is off disk", not os.path.exists(upload_path), upload_path)
 

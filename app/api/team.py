@@ -24,7 +24,8 @@ from app.api.auth import RESET_TTL_MINUTES, reset_link
 from app.core.config import settings
 from app.core.security import get_password_hash
 from app.db.session import (Ad, AdAccount, Asset, Boost, Creative, CreditPurchase, Event, HelpMiss,
-                            Lead, Order, PasswordReset, Post, SupportTicket, User, get_db)
+                            Lead, MetaConnection, Order, PasswordReset, Post, SupportTicket, User,
+                            get_db)
 from app.services import mail, team_access
 
 log = logging.getLogger("resmara.team")
@@ -263,7 +264,9 @@ def delete_account(member_id: int, payload: Optional[Dict[str, Any]] = Body(defa
         db.query(Asset).filter(Asset.boost_id.in_(boost_ids)).delete(synchronize_session=False)
     db.query(Asset).filter(Asset.user_id == member.id).delete(synchronize_session=False)
     for model in (Lead, Order, CreditPurchase, SupportTicket, Creative, PasswordReset, Boost,
-                  AdAccount):
+                  MetaConnection, AdAccount):
+        # meta_connections -> ad_accounts is NO ACTION on Postgres, so the connection has to go
+        # before the ad account; without this the whole delete 500s on any Meta-connected account.
         db.query(model).filter(model.user_id == member.id).delete(synchronize_session=False)
     # Tables that name a person but carry no cascade: an audit trail that keeps a dead user id is
     # worse than a gap, so the rows go with the account.
