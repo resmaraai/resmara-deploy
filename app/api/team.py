@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.api.auth import RESET_TTL_MINUTES, reset_link
@@ -80,10 +81,32 @@ def _mint_invite(db: Session, user: User, request: Optional[Request]) -> Dict[st
 
 
 @router.get("/admin/team")
-def list_team(user=Depends(team_access.needs("team")), db: Session = Depends(get_db)):
-    """Everyone with console access: the operators, the team, and invites not yet accepted."""
+def list_team(q: Optional[str] = None, user=Depends(team_access.needs("team")),
+              db: Session = Depends(get_db)):
+    """Everyone with console access: the operators, the team, and invites not yet accepted.
+
+    ``?q=`` searches every account, not just the ones with console access. A client who signed up
+    themselves has no team flags, so without this the operator cannot even see their row - which is
+    why a test signup could not be deleted from the console: there was nothing on the page to delete.
+    """
     if not team_access.is_super(user):
         raise HTTPException(status_code=403, detail="Only a super admin can see the team")
+    term = (q or "").strip().lower()
+    if len(term) >= 2:
+        found = (db.query(User)
+                 .filter(or_(func.lower(User.email).like(f"%{term}%"),
+                             func.lower(func.coalesce(User.name, "")).like(f"%{term}%")))
+                 .order_by(User.id.desc()).limit(25).all())
+        out = []
+        for person in found:
+            row = _row(person)
+            row["campaigns"] = db.query(Boost).filter(Boost.user_id == person.id).count()
+            # A plain client has no console access; say so rather than letting the console show
+            # them as a team member with blank permissions.
+            row["client"] = bool(not person.is_admin and not person.team_super_admin
+                                 and not (person.team_access or []))
+            out.append(row)
+        return out
     rows = (
         db.query(User)
         .filter((User.is_admin.is_(True)) | (User.team_super_admin.is_(True))
@@ -100,6 +123,7 @@ def list_team(user=Depends(team_access.needs("team")), db: Session = Depends(get
             continue
         row = _row(person)
         row["campaigns"] = db.query(Boost).filter(Boost.user_id == person.id).count()
+        row["client"] = False
         out.append(row)
     return out
 

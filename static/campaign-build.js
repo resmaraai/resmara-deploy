@@ -32,6 +32,8 @@
     (r.items || []).forEach(it => {
       const p = byId[String(it.postId)]; if (!p) return;
       it.rating = p.rating; it.needsLook = !!p.needs_look; it.captionIg = p.caption_ig || ''; it.style = p.design_style || '';
+      // The checker's own words, so "Needs a look" explains itself instead of leaving the agent to guess.
+      it.design = p.design || null;
       // A designed post already carries its words: the editor must not print them over it again.
       if (p.design_style || /\/post-\d/.test(p.image_url || '')) it.designed = true;
       // Times are stored in UTC on the server; show them in the agent's own time.
@@ -94,7 +96,7 @@
     }
     const locked = r.approved || r.calendarApproved;
     host.insertAdjacentHTML('beforeend', `<div class="ei-e4">
-      ${it.needsLook ? '<p class="pg-look-note"><b>Needs a look.</b> Resmara’s checks couldn’t clear this design, so it uses Resmara’s own layout. Glance at it before you approve.</p>' : ''}
+      ${it.needsLook ? '<p class="pg-look-note"><b>Needs a look.</b> Resmara’s checks couldn’t clear this design, so it uses Resmara’s own layout. Glance at it before you approve.' + (it.design && it.design.problem ? ' The check said: ' + esc(it.design.problem) : (it.design && it.design.reason ? ' The check said: ' + esc(it.design.reason) : '')) + '</p>' : ''}
       ${it.postId != null ? `<div class="pg-foot"><span>Like this style?</span>${thumbs(it, i)}</div>` : ''}
       ${!locked && it.postId != null && live() ? `<button type="button" class="campaign-primary navy ei-swap" onclick="pickHomePhoto(${i})">Pick from this home’s photos</button>` : ''}
       ${it.captionIg ? '<p class="fine">On Instagram the caption has no link (Instagram doesn’t make them clickable). It ends with an invitation to comment instead.</p>' : ''}</div>`);

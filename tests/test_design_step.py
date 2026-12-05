@@ -123,6 +123,41 @@ check("  ...the caption is kept off the image", "do not print it on the image" i
 check("  ...the brand colours are named", "#14342B" in brief)
 check("  ...and the output shape is stated", "1024x1280" in brief)
 
+print("\n=== the checker is told the details line and the address are allowed, not just the overlay ===")
+# The brief asks for the overlay, the address AND the agent's details line. The checker used to be
+# told only the overlay was allowed, so a post that correctly carried the details line was judged
+# to have "lettering that was not asked for" and thrown away for the fallback layout.
+DETAILS = "Dana Reed · 512-555-0134 · Lic. 0712345 · Dana Realty · Equal Housing Opportunity"
+photo = png_bytes()
+CALLS.clear()
+MODE["checker"] = "ok"
+MODE["checker_seen"] = 0
+detail_plan = [{"overlay": "JUST LISTED", "caption": "Front of the house", "room": "Front exterior",
+                "details": DETAILS, "treatment": "a slim footer bar"}]
+result = run(design.design_posts(detail_plan, Boost(), {"name": "Dana Realty"},
+                                 lambda p: (photo, "image/jpeg")))
+checked = [c for c in CALLS if c["path"].endswith("/chat/completions")]
+check("the checker ran", bool(checked), str(len(CALLS)))
+asked = checked[0]["body"].decode("utf-8", "replace") if checked else ""
+check("  ...it is told the details line is allowed", "Equal Housing Opportunity" in asked, asked[:400])
+check("  ...and the address", "123 Elm St, Austin TX" in asked, asked[:400])
+check("  ...the design was kept, not thrown away", result and result["designed"]
+      and result["designed"][0]["note"] == "designed", str(result)[:200])
+
+print("\n=== the fallback keeps every word of the details line ===")
+# Cut at 90 characters, the old fallback dropped "Equal Housing Opportunity" from every post.
+measure = lambda t: float(len(t) * 10)
+lines = design.wrap_words(DETAILS, measure, 700)
+check("nothing is lost when the line is wrapped", " ".join(lines) == DETAILS, str(lines))
+check("  ...and it breaks into more than one line", len(lines) > 1, str(lines))
+fb_plan = [{"overlay": "JUST LISTED", "caption": "Front", "room": "Front exterior",
+            "details": DETAILS, "treatment": "a slim footer bar"}]
+MODE["edit"] = "fail"
+fb = run(design.design_posts(fb_plan, Boost(), {"name": "Dana Realty"},
+                             lambda p: (photo, "image/jpeg")))
+check("the fallback is still an image", fb["designed"] and fb["designed"][0]["bytes"][:8] == b"\x89PNG\r\n\x1a\n")
+MODE["edit"] = "ok"
+
 print("\n=== a design call uses the Appendix C parameters ===")
 CALLS.clear()
 plan = [{"overlay": "JUST LISTED", "caption": "Front of the house", "room": "Front exterior"}]

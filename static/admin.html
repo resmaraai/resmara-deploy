@@ -1082,6 +1082,13 @@ html.dark .rel-body{color:#d6e6f1}
           <div class="msg" id="tmMsg"></div>
         </div>
         <div class="br-card"><h3 class="card-title">Team members</h3><div id="teamList" class="hint">Loading…</div></div>
+        <div class="br-card"><h3 class="card-title">Find an account</h3>
+          <p class="hint" style="margin:0 0 12px">A client who signed up themselves is not a team member, so they are not in the list above. Search by their email (or name) to see their campaigns and delete a test signup.</p>
+          <div class="row"><div style="flex:1 1 260px"><label for="tmFind">Email or name</label><input id="tmFind" placeholder="name@example.com" autocomplete="off"></div>
+          <div style="flex:0 0 auto"><label>&nbsp;</label><button id="tmFindGo">Search</button></div></div>
+          <div class="msg" id="tmFindMsg"></div>
+          <div id="tmFound" class="hint"></div>
+        </div>
         </div>
         <div class="br-card" id="mkCostsCard"><h3 class="card-title">What marketing costs a month</h3>
           <p class="hint" style="margin:0 0 12px">Typed in once. Ad spend is read from Meta; these two cannot be measured from here, so the verdicts on Marketing need them. A blank field means "not known", not zero.</p>
@@ -2611,7 +2618,27 @@ const ACCESS = [
   ['business', 'Business', 'Growth, Marketing, Website, Email campaigns, Digital ads', ['growth', 'marketing', 'website', 'email', 'digitalads']],
   ['system', 'System', 'System check, Activity', ['health', 'activity']],
 ];
-let teamRows = null, teamOpen = new Set();
+let teamRows = null, teamOpen = new Set(), teamFound = null;
+// A client who signed up themselves is not in the team list. The operator still has to be able to
+// find them - to delete a test signup, or to see what they own - so this searches every account.
+async function findAccount(){
+  const q = ($('tmFind') && $('tmFind').value || '').trim();
+  const msg = $('tmFindMsg'), box = $('tmFound');
+  if (!msg || !box) return;
+  if (q.length < 2) { msg.className = 'msg bad'; msg.textContent = 'Type at least two characters of the email or name.'; return; }
+  msg.className = 'msg'; msg.textContent = 'Searching…';
+  try { teamFound = await api('/api/admin/team?q=' + encodeURIComponent(q)); }
+  catch (err) { teamFound = null; msg.className = 'msg bad'; msg.textContent = 'Could not search: ' + err.message; return; }
+  const rows = teamFound || [];
+  msg.className = 'msg'; msg.textContent = rows.length ? '' : 'No account matches that.';
+  box.className = '';
+  box.innerHTML = rows.map(t => '<div class="cost open"><div class="cost-line team-line">' +
+    '<div class="cost-main"><b>' + esc(t.name || t.email) + '</b><span>' + esc(t.email) + '</span></div>' +
+    '<div class="chips">' + (t.client ? '<span class="cost-chip">Client account</span>' : accessChips(t)) + '</div>' +
+    '<div class="cost-meta"><span>Campaigns</span><span>' + esc(t.campaigns || 0) + '</span></div>' +
+    '<div class="cost-btns"><button class="cb danger" data-tmdelete="' + esc(t.id) + '">Delete account</button></div>' +
+    '</div></div>').join('');
+}
 function paintAccessPick(){
   const el = $('tmAccess'); if (!el || el.dataset.done) return; el.dataset.done = '1';
   el.innerHTML = ACCESS.map(([k, l, s]) => '<label class="ap"><input type="checkbox" value="' + k + '"' + (['build','agents','campaigns'].includes(k) ? ' checked' : '') + '><span><b>' + esc(l) + '</b><small>' + esc(s) + '</small></span></label>').join('');
@@ -2678,14 +2705,15 @@ document.addEventListener('click', async e => {
     try { await api('/api/admin/team/' + rm.dataset.tmremove, {method: 'DELETE'}); loadTeam(); } catch (err) { alertMsg(err); } return; }
   // Delete is the irreversible one, so it names what goes and makes the operator type the email:
   // a single misclick on the wrong row must not be able to destroy a customer's campaigns.
+  if (e.target.closest('#tmFindGo')) { findAccount(); return; }
   const del = e.target.closest('[data-tmdelete]'); if (del) {
-    const row = (teamRows || []).find(x => String(x.id) === String(del.dataset.tmdelete)) || {};
+    const row = ((teamRows || []).concat(teamFound || [])).find(x => String(x.id) === String(del.dataset.tmdelete)) || {};
     const email = row.email || '';
     const what = (row.campaigns ? row.campaigns + ' campaign' + (row.campaigns === 1 ? '' : 's') + ', ' : '') + 'its posts, photos, reports and billing records';
     const typed = prompt('Delete ' + email + ' completely?\n\nThis removes ' + what + '. It cannot be undone.\n\nType the email address to confirm.');
     if (typed === null) return;
     if (String(typed).trim().toLowerCase() !== String(email).trim().toLowerCase()) { alertMsg('That is not the account\'s email, so nothing was deleted.'); return; }
-    try { await api('/api/admin/team/' + del.dataset.tmdelete + '/account', {method: 'DELETE', body: {confirm: String(typed).trim()}}); loadTeam(); } catch (err) { alertMsg(err); }
+    try { await api('/api/admin/team/' + del.dataset.tmdelete + '/account', {method: 'DELETE', body: {confirm: String(email).trim()}}); teamFound = null; if ($('tmFound')) { $('tmFound').innerHTML = ''; } if ($('tmFindMsg')) { $('tmFindMsg').className = 'msg ok'; $('tmFindMsg').textContent = 'Deleted ' + email + '. Nothing of theirs is left in the database.'; } loadTeam(); } catch (err) { alertMsg(err); }
     return;
   }
 });
