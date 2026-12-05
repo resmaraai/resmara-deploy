@@ -576,6 +576,9 @@ def list_posts(boost_id: int, current_user: User = Depends(get_current_user), db
         "failure": failure_payload(p),
         "caption_ig": p.caption_ig, "hashtags_fb": p.hashtags_fb, "design_style": p.design_style,
         "rating": p.rating, "needs_look": bool(p.needs_look),
+        # Why a post fell back to Resmara's own layout, in the check's own words. Shown next to
+        # "Needs a look" so the agent (and Adam) can see what failed instead of guessing.
+        "design": (p.features or {}).get("design") if isinstance(p.features, dict) else None,
     } for p in posts]
 
 

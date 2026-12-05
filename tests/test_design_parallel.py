@@ -48,7 +48,7 @@ async def fake_edit(files, brief, *, model_name=""):
     return jpeg()
 
 
-async def fake_check(designed, expected):
+async def fake_check(designed, expected, also_allowed=None):
     return {"ok": True}
 
 

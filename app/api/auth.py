@@ -300,10 +300,14 @@ def put_my_brand(payload: dict, current_user: User = Depends(get_current_user),
 
 
 @router.get("/me/brand/build")
-def my_brand_build(current_user: User = Depends(get_current_user)):
-    """Where the brand engine is: not started, running, done or failed, with the kit and what's missing."""
+def my_brand_build(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Where the brand engine is: not started, running, done or failed, with the kit and what's missing.
+
+    While it runs, the answer carries a real estimate - the median of the last finished builds minus
+    the time this one has taken - so the page can say how long is left instead of "about a minute".
+    """
     from app.services import brand_investigator as bi
-    return bi.build_status(current_user)
+    return bi.build_status(current_user, db)
 
 
 @router.post("/me/brand/research")

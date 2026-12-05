@@ -1,15 +1,18 @@
 import os
 import hmac
 import hashlib
+import logging
 import urllib.parse
 from fastapi import APIRouter, Depends, Header, HTTPException, status, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
-from app.db.session import get_db, User, AdAccount
+from app.db.session import get_db, User, AdAccount, Event
 from app.core.security import get_current_user
 from app.core.config import settings
 import httpx
 from datetime import datetime, timedelta
+
+log = logging.getLogger("resmara.oauth")
 
 router = APIRouter()
 
@@ -134,6 +137,15 @@ async def meta_callback(code: str = "", state: str = "", error: str = "",
     token_expires_at = None
     if long_data.get("expires_in"):
         token_expires_at = datetime.utcnow() + timedelta(seconds=int(long_data["expires_in"]))
+    if not long_data.get("access_token"):
+        # The swap failed. It used to fail silently, which left the account on the one-to-two-hour
+        # login token: the connection looks healthy, then the agent is thrown back to Facebook's
+        # login mid-session with no explanation. Record it, and say which Meta refused.
+        log.warning("long-lived token swap failed for %s: %s", current_user.email,
+                    str(long_data.get("error") or long_data)[:200])
+        db.add(Event(user_id=current_user.id, event_type="meta_token_short_lived",
+                     payload={"why": str(long_data.get("error") or long_data)[:300]}))
+        db.commit()
 
     # One connection per agent, overwritten on every reconnect (Engine 1 Part B): the token is
     # saved even with no Page and no ad account, then C1-C7 decide what the campaign can do. The

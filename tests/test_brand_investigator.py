@@ -119,6 +119,12 @@ saved["edited"] = ["voiceOfClient"]
 redo = bi.merge(saved, bi.assemble({**FOUND, "voiceOfClient": "A new AI paragraph."}, facts))
 ok("an edited field is never overwritten", redo["voiceOfClient"] == "My own words.")
 ok("an unedited field is refreshed", redo["phone"] == "530-555-0101")
+# A later pass that could not find something must not blank what an earlier pass found: that is how
+# the Instagram field came back empty on My Brand while the handle had already been identified.
+found_then_blank = bi.merge({"instagram": "jamiecarterhomes", "edited": []},
+                            {"instagram": "", "market": None})
+ok("a blank from this pass does not erase what an earlier pass found",
+   found_then_blank["instagram"] == "jamiecarterhomes")
 
 print("The post writer reads it")
 rules = voice_of_client_rules(kit)

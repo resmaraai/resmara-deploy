@@ -261,23 +261,34 @@ CHECK_PROMPT = (
     '{"text_ok": true|false, "text_seen": "<the words actually visible on the image>", '
     '"photo_intact": true|false, "score": <1-10>, "problem": "<empty when fine, else one short sentence>"}. '
     "text_ok is false if any word is misspelled, duplicated, cut off, or if the image carries "
-    "lettering that was not asked for. photo_intact is false if the room was changed, refurnished, "
-    "or the image is not the supplied photograph. score is the Art Director's mark for a post a "
-    "top real estate brand would be proud to share: layout, legibility on a phone, text kept off the "
-    "subject of the photo, and whether people would stop scrolling for it. 8 or more is great, 6 is "
-    "acceptable, below 6 means redo it."
+    "lettering beyond the text listed as allowed. photo_intact is false if the room was changed, "
+    "refurnished, or the image is not the supplied photograph. score is the Art Director's mark "
+    "for a post a top real estate brand would be proud to share: layout, legibility on a phone, "
+    "text kept off the subject of the photo, and whether people would stop scrolling for it. "
+    "8 or more is great, 6 is acceptable, below 6 means redo it."
 )
 ART_DIRECTOR_MIN = 6
 
 
-async def check_design(image_bytes: bytes, expected_text: str) -> dict:
-    """The checker pass. Never raises: a checker that cannot run must not block the build."""
+async def check_design(image_bytes: bytes, expected_text: str, also_allowed: list | None = None) -> dict:
+    """The checker pass. Never raises: a checker that cannot run must not block the build.
+
+    ``also_allowed`` is the rest of the text the brief itself asked for - the agent's details line
+    and the address. Until it was passed here, every post that correctly carried the details line
+    (which is required on every post) was judged to have "lettering that was not asked for" and
+    thrown away for Resmara's fallback layout. That single disagreement between the brief and the
+    checker is why good designs came back flagged "Needs a look".
+    """
     try:
         data_url = _data_url(image_bytes)
         import json as _json
+        allowed = [str(expected_text or "").strip()] + [str(x or "").strip() for x in (also_allowed or [])]
+        allowed = [x for x in allowed if x]
         raw = await llm.chat_text(
             CHECK_PROMPT,
-            f'The text the post was supposed to carry: "{expected_text}". Check this image and '
+            "The text this post was allowed to carry (it must carry the first line; the rest may "
+            "appear in small type): " + "; ".join(f'"{x}"' for x in allowed) +
+            ". Anything else on the image is lettering that was not asked for. Check this image and "
             "answer with the JSON object only.",
             model=check_model(),
             images=[data_url],
@@ -317,6 +328,26 @@ def _data_url(raw: bytes) -> str:
 
 
 # --------------------------------------------------------------------------- the fallback design
+def wrap_words(text: str, measure, limit: int) -> list:
+    """Break ``text`` into lines that fit ``limit``, keeping every word.
+
+    Used for the agent's details line, which carries the licence number and "Equal Housing
+    Opportunity": the old code cut it at 90 characters and silently dropped the fair-housing notice
+    from every fallback post. Nothing here may lose a word.
+    """
+    lines, line = [], ""
+    for w in str(text or "").split():
+        trial = (line + " " + w).strip()
+        if measure(trial) > limit and line:
+            lines.append(line)
+            line = w
+        else:
+            line = trial
+    if line:
+        lines.append(line)
+    return lines
+
+
 def fallback_design(photo: bytes, overlay: str, details: str = "", colors: list | None = None) -> bytes | None:
     """Resmara's own layout over the photo, with the words drawn in code so they're always spelled
     right (Engine 4, 9 and "If part of a build fails"). Never a plain photo. None if the photo is unreadable."""
@@ -344,28 +375,41 @@ def fallback_design(photo: bytes, overlay: str, details: str = "", colors: list 
     img = Image.composite(Image.new("RGB", (W, H), "#000000"), img, shade)
     d = ImageDraw.Draw(img)
     words = (overlay or "").strip()
-    y = H - 210
+
+    def wrap(text, font, limit):
+        return wrap_words(text, lambda t: d.textlength(t, font=font), limit)
+
     if words:
         size = 76
         font = ImageFont.load_default(size=size)
-        lines, line = [], ""
-        for w in words.split():
-            trial = (line + " " + w).strip()
-            if d.textlength(trial, font=font) > W - 140 and line:
-                lines.append(line)
-                line = w
-            else:
-                line = trial
-        lines.append(line)
-        lines = lines[:3]
-        y = H - 200 - len(lines) * (size + 8)
-        d.rectangle([70, y - 26, 170, y - 18], fill=accent)
+        lines = wrap(words, font, W - 140)[:3]
+        y = H - 118 - len(lines) * (size + 8)
+        # A solid scrim behind the words, not just a gradient: on a pale room the white type used to
+        # disappear. Drawn with alpha so the photograph still reads through it.
+        pad = 34
+        scrim = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        ImageDraw.Draw(scrim).rectangle(
+            [70 - pad, y - pad, W - 70 + pad, y + len(lines) * (size + 8) + pad - 8],
+            fill=(12, 24, 34, 150))
+        img = Image.alpha_composite(img.convert("RGBA"), scrim).convert("RGB")
+        d = ImageDraw.Draw(img)
+        d.rectangle([70, y - 26, 178, y - 16], fill=accent)
         for ln in lines:
             d.text((70, y), ln, font=font, fill="#FFFFFF")
             y += size + 8
     if details:
-        small = ImageFont.load_default(size=26)
-        d.text((70, H - 86), details[:90], font=small, fill="#FFFFFF")
+        # Never truncated: the agent's name, phone, licence and "Equal Housing Opportunity" are the
+        # part of the image that has to be right. Cut at 90 characters, the old line dropped the
+        # fair-housing notice off every fallback post. Wrap it, shrink once, and keep every word.
+        for size in (26 if len(details) <= 90 else 23, 20, 17):
+            small = ImageFont.load_default(size=size)
+            dlines = wrap(details, small, W - 140)
+            if len(dlines) <= 2:
+                break
+        y = H - 34 - len(dlines) * (size + 4)
+        for ln in dlines:
+            d.text((70, y), ln, font=small, fill="#FFFFFF")
+            y += size + 4
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
@@ -442,6 +486,11 @@ async def design_posts(plan_posts: list[dict], boost, brand: dict | None,
 
             made = None
             last_error = ""
+            verdict = None
+            # Everything the brief itself asked to be printed, so the checker judges the post against
+            # the same words the designer was told to set. The details line is on every post.
+            also_allowed = [str(post.get("details") or "").strip(),
+                            str(getattr(boost, "address", "") or "").strip()]
             for attempt in range(2):
                 try:
                     out["calls"] += 1
@@ -455,7 +504,7 @@ async def design_posts(plan_posts: list[dict], boost, brand: dict | None,
                     continue
                 if not checker or not expected:
                     break
-                verdict = await check_design(made, expected)
+                verdict = await check_design(made, expected, also_allowed)
                 out["checked"] += 1
                 if verdict.get("ok") is not False:
                     break
@@ -463,7 +512,7 @@ async def design_posts(plan_posts: list[dict], boost, brand: dict | None,
                 # by naming it, and a second wrong answer keeps the photo instead.
                 problem = verdict.get("problem") or "the text did not match"
                 brief = brief + (f"\n\nThe previous attempt had this problem, fix it: {problem}. "
-                                 f'The only text allowed on the image is "{expected}".')
+                                 f'The only text allowed on the image is "{" / ".join(x for x in also_allowed if x) or expected}".')
                 out["regenerated"] += 1
                 made = None
 
@@ -473,15 +522,18 @@ async def design_posts(plan_posts: list[dict], boost, brand: dict | None,
                 colors = (brand or {}).get("colors") or [p[1] for p in ((brand or {}).get("palette") or []) if len(p) > 1]
                 fb = fallback_design(photo, expected, str(post.get("details") or ""), colors)
                 if fb:
+                    why = last_error or (verdict or {}).get("problem") or "the checks rejected it twice"
                     out["notes"].append(f"post {index + 1} used the fallback design and is flagged Needs a look: "
-                                        f"{last_error or 'the checks rejected it twice'}")
+                                        f"{why}")
                     out["designed"].append({"index": index, "bytes": fb, "mime": "image/png", "note": "fallback",
-                                            "needs_look": True})
+                                            "needs_look": True, "reason": str(why)[:300],
+                                            "check": verdict if isinstance(verdict, dict) else None})
                 else:
                     out["skipped"].append({"index": index, "reason": last_error or "rejected twice"})
                 return
             out["designed"].append({"index": index, "bytes": made, "mime": "image/png",
-                                    "note": "designed"})
+                                    "note": "designed",
+                                    "check": verdict if isinstance(verdict, dict) else None})
 
     await asyncio.gather(*[one(i, post) for i, post in enumerate(plan_posts)])
     # The calendar shows the plan's order, not the order the calls happened to finish in.

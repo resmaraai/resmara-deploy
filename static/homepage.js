@@ -579,14 +579,24 @@ function myBrand(){
 // would then contradict. Instead the page is held blurred with one line saying what is happening,
 // and it clears - and fills in - the moment the build lands.
 let brandBuildWatchTimer=null;
-function brandBuilding(on){
+// How long is left, in the page's own words. The number comes from the server: the median of the
+// last builds minus the time this one has taken. "About a minute" was a guess; an agent watching a
+// blurred page deserves the real one, and a build that overruns says "finishing up", never "-12s".
+function brandEtaLine(build){
+ const eta=build&&build.eta_seconds;
+ if(eta===undefined||eta===null)return 'Reading your Facebook Page, Instagram and website. This page fills in on its own.';
+ if(eta<=0)return 'Reading your Facebook Page, Instagram and website. Nearly done — finishing up.';
+ const secs=Math.max(5,Math.round(eta/5)*5);
+ return 'Reading your Facebook Page, Instagram and website. This page fills in on its own — about '+(secs>=60?Math.round(secs/60)+' minute'+(secs>=120?'s':''):secs+' seconds')+' left.';
+}
+function brandBuilding(on,build){
  const content=document.getElementById('content'),form=content&&content.querySelector('form.mb');
  if(!form)return;
  content.classList.toggle('mb-waiting',!!on);
  const note=document.getElementById('mb-building');
  if(on&&!note){
   const n=document.createElement('div');n.id='mb-building';n.className='mb-building-note';n.setAttribute('role','status');
-  n.innerHTML='<span class="robot-avatar" aria-hidden="true"></span><div><b>Resmara is building your brand kit.</b><small>Reading your Facebook Page, Instagram and website. This page fills in on its own — about a minute.</small></div>';
+  n.innerHTML='<span class="robot-avatar" aria-hidden="true"></span><div><b>Resmara is building your brand kit.</b><small>'+esc(brandEtaLine(build))+'</small></div>';
   form.parentNode.insertBefore(n,form);
  } else if(!on&&note){note.remove()}
 }
@@ -607,9 +617,9 @@ function brandBuildWatch(){
    if(!wasBuilding)return;                          // already finished when they arrived: no fuss
    if(st.status==='failed')return toast('We couldn’t finish your brand kit. Press Research again when you’re ready.');
    window.brandDirty=false;myBrand();
-   return toast('Your brand kit is ready.');
+   return toast('Your brand kit is ready — this page is My Brand, and every post and ad follows it.');
   }
-  sawBuilding=true;brandBuilding(true);again();
+  sawBuilding=true;brandBuilding(true,st);again();
  }
  tick();
 }
