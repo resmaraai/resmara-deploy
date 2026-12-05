@@ -2176,7 +2176,8 @@ async def build_campaign(boost, db, *, force: bool = False, base_url: str = "",
                 fallback_asset = intact[0] if intact else None
                 _photo_for = _photo_lookup(by_name, fallback_asset)
 
-                details_line = " · ".join(x for x in [agent, phone, (f"Lic. {license_}" if license_ else ""), brokerage] if x)
+                details_line = " · ".join(x for x in [agent, phone, (f"Lic. {license_}" if license_ else ""), brokerage,
+                                                     "Equal Housing Opportunity"] if x and "equal housing" not in str(x).lower())
                 briefs = [_design_brief(post, details_line) for post in rows]
                 # The brief's "the photograph shows" line must describe the photograph being sent.
                 # post.photo_room can carry the calendar's guess when the tagger left room empty
@@ -2197,6 +2198,23 @@ async def build_campaign(boost, db, *, force: bool = False, base_url: str = "",
                     post.image_url = _store_design(db, boost, post, item["bytes"])
                     if item.get("needs_look"):
                         post.needs_look = True
+                        # Say why, on the row. Without this the agent sees "Needs a look" and nobody -
+                        # not Adam, not us - can tell whether the design was bad or the check was.
+                        features = dict(post.features or {})
+                        check = item.get("check") or {}
+                        features["design"] = {
+                            "fallback": True,
+                            "reason": str(item.get("reason") or "the checks rejected it twice")[:300],
+                            "score": check.get("score"),
+                            "problem": str(check.get("problem") or "")[:300] or None,
+                        }
+                        post.features = features
+                    else:
+                        check = item.get("check") or {}
+                        if check:
+                            features = dict(post.features or {})
+                            features["design"] = {"fallback": False, "score": check.get("score")}
+                            post.features = features
                 db.commit()
                 design_notes = {k: made.get(k) for k in
                                 ("calls", "checked", "regenerated", "fallbacks", "model")}

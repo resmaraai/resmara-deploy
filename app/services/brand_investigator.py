@@ -447,6 +447,11 @@ def assemble(found: Dict[str, Any], facts: Dict[str, Any]) -> Dict[str, Any]:
     return kit
 
 
+def _blank(value: Any) -> bool:
+    """Empty as the page sees it: nothing typed, an empty list, an empty dict, or None."""
+    return value is None or (isinstance(value, str) and not value.strip()) or value in ([], {})
+
+
 def merge(existing: Dict[str, Any], fresh: Dict[str, Any]) -> Dict[str, Any]:
     """The agent's changes always win and survive Research again."""
     existing = dict(existing or {})
@@ -454,6 +459,11 @@ def merge(existing: Dict[str, Any], fresh: Dict[str, Any]) -> Dict[str, Any]:
     out = dict(existing)
     for k, v in fresh.items():
         if k in edited:
+            continue
+        # A blank from this run must not erase what an earlier run found. This is how My Brand's
+        # Instagram / brand section came back empty while the system had already identified the
+        # handle: the second investigation returned "" for it and overwrote the found value.
+        if _blank(v) and not _blank(existing.get(k)):
             continue
         out[k] = v
     out["edited"] = sorted(edited)
@@ -549,18 +559,22 @@ async def build_for_user(user_id: int, *, reason: str = "signup") -> Dict[str, A
         current["build"] = {"status": "running", "started": _now().isoformat(), "reason": reason}
         user.brand = current
         db.commit()
+        _started = _now()
         try:
             kit = await investigate(db, user)
             merged = merge(user.brand or {}, kit)
-            merged["build"] = {"status": "done", "finished": _now().isoformat(), "reason": reason}
+            merged["build"] = {"status": "done", "finished": _now().isoformat(), "reason": reason,
+                               "seconds": round((_now() - _started).total_seconds(), 1)}
             user.brand = merged
             db.add(Event(user_id=user.id, event_type="brand_built",
                          payload={"reason": reason, "missing": merged.get("missing"),
+                                  "seconds": merged["build"]["seconds"],
                                   "sources": len(merged.get("sources") or [])}))
         except Exception as exc:  # noqa: BLE001
             log.warning("brand build failed for user %s: %s", user_id, exc)
             failed = dict(user.brand or {})
-            failed["build"] = {"status": "failed", "finished": _now().isoformat(), "reason": reason}
+            failed["build"] = {"status": "failed", "finished": _now().isoformat(), "reason": reason,
+                               "seconds": round((_now() - _started).total_seconds(), 1)}
             user.brand = failed
         db.commit()
         return dict(user.brand or {})
@@ -568,7 +582,52 @@ async def build_for_user(user_id: int, *, reason: str = "signup") -> Dict[str, A
         db.close()
 
 
-def build_status(user: User) -> Dict[str, Any]:
+# What the page says while the build runs. A flat "about a minute" was a guess; the honest number is
+# what the last few builds actually took. Kept as a median so one slow build does not inflate it.
+BRAND_BUILD_DEFAULT_SECONDS = 75
+
+
+def typical_build_seconds(db=None, limit: int = 20) -> int:
+    """The median duration of recent brand builds that finished, in seconds."""
+    if db is None:
+        return BRAND_BUILD_DEFAULT_SECONDS
+    try:
+        rows = (db.query(Event.payload)
+                .filter(Event.event_type == "brand_built")
+                .order_by(Event.id.desc()).limit(limit).all())
+        seen = []
+        for (payload,) in rows:
+            p = payload if isinstance(payload, dict) else {}
+            try:
+                v = float(p.get("seconds") or 0)
+            except (TypeError, ValueError):
+                continue
+            if 1 < v < 900:
+                seen.append(v)
+        if not seen:
+            return BRAND_BUILD_DEFAULT_SECONDS
+        seen.sort()
+        mid = seen[len(seen) // 2]
+        return max(20, int(round(mid)))
+    except Exception:  # noqa: BLE001 - an estimate never breaks the page
+        return BRAND_BUILD_DEFAULT_SECONDS
+
+
+def build_status(user: User, db=None) -> Dict[str, Any]:
     brand = dict(user.brand or {})
-    return {"build": brand.get("build") or {"status": "not_started"}, "brand": brand,
+    build: Dict[str, Any] = dict(brand.get("build") or {"status": "not_started"})
+    if build.get("status") == "running":
+        # How long is left, from the last builds rather than from hope: elapsed is measured from
+        # this build's own start, and the total is the median of the finished ones.
+        typical = typical_build_seconds(db)
+        build["typical_seconds"] = typical
+        try:
+            started = datetime.fromisoformat(str(build.get("started") or ""))
+            elapsed = (_now() - started).total_seconds()
+            # Once it runs past the median it is "finishing up", never a countdown that goes negative.
+            build["eta_seconds"] = max(0, int(round(typical - elapsed)))
+            build["elapsed_seconds"] = max(0, int(round(elapsed)))
+        except (TypeError, ValueError):
+            build["eta_seconds"] = typical
+    return {"build": build, "brand": brand,
             "missing": missing_post_facts(brand)}

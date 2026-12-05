@@ -157,6 +157,44 @@ check("they are gone from the Team room",
 r = client.post("/api/auth/login", data={"username": "temp@example.com", "password": PASSWORD})
 check("the deleted account can no longer sign in", r.status_code in (400, 401, 403), r.text[:200])
 
+# --------------------------------------------------------------------------------------------------
+# The client who signed up themselves. They have no team flags, so the team list never showed them -
+# and with nothing on the page there was nothing to delete. That is why a test signup could not be
+# removed from the console.
+r = client.post("/api/auth/register", json={"terms_accepted": True, "email": "client@example.com",
+                                           "password": PASSWORD, "name": "Test Client",
+                                           "invite_code": "beta-code-123"})
+check("a client can sign up", r.status_code == 201, r.text[:200])
+db = SessionLocal()
+client_row = db.query(User).filter(User.email == "client@example.com").first()
+client_id = client_row.id
+db.add(Boost(user_id=client_id, address="9 Test Street", stage="PENDING"))
+db.commit()
+db.close()
+
+r = client.get("/api/admin/team", headers=operator)
+check("a plain client is not in the team list",
+      not any(x.get("email") == "client@example.com" for x in r.json()), r.text[:200])
+
+r = client.get("/api/admin/team?q=client@example", headers=operator)
+found = r.json() if r.status_code == 200 else []
+row = next((x for x in found if x.get("email") == "client@example.com"), None)
+check("searching finds the client", row is not None, r.text[:300])
+check("the search says it is a client account, not a team member", bool(row and row.get("client")), str(row))
+check("the search says how many campaigns they own", bool(row and row.get("campaigns") == 1), str(row))
+
+r = client.request("DELETE", f"/api/admin/team/{client_id}/account", headers=operator,
+                   json={"confirm": "client@example.com"})
+check("the client account is deleted", r.status_code == 200, r.text[:300])
+db = SessionLocal()
+check("the client row is gone from the database", db.query(User).filter(User.id == client_id).first() is None)
+check("their campaign went with it", db.query(Boost).filter(Boost.user_id == client_id).count() == 0)
+db.close()
+
+r = client.get("/api/admin/team", headers=operator)
+check("only an operator can search", client.get("/api/admin/team?q=owner").status_code in (401, 403),
+      "a signed-out caller must not read accounts")
+
 try:
     os.unlink(upload_path)
 except OSError:

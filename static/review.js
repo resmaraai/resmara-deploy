@@ -172,7 +172,7 @@ function details(index){document.querySelector('#content')?.classList.remove('re
   r.backendPostsTried=true;
   RM.posts(campaignBoostId(c)).then(posts=>{
    if(!Array.isArray(posts)||!posts.length)return;
-   r.items=posts.map(post=>({id:post.id,postId:post.id,day:post.day||1,title:post.title||String(post.caption||'Scheduled post').split(/[.\n]/)[0].slice(0,42)||'Scheduled post',kicker:post.kicker||'',overlay:post.overlay_text||'',room:post.photo_room||'',kind:post.kind==='short_video'?'Video post':'Photo post',caption:post.caption||'',image:post.image_url||'',reviewed:post.client_status==='approved',publishStatus:post.publish_status||'',time:(post.publish_at||'').slice(11,16)||undefined}));
+   r.items=posts.map(post=>({id:post.id,postId:post.id,day:post.day||1,title:post.title||String(post.caption||'Scheduled post').split(/[.\n]/)[0].slice(0,42)||'Scheduled post',kicker:post.kicker||'',overlay:post.overlay_text||'',room:post.photo_room||'',kind:post.kind==='short_video'?'Video post':'Photo post',caption:post.caption||'',image:post.image_url||'',reviewed:post.client_status==='approved',publishStatus:post.publish_status||'',needsLook:!!post.needs_look,design:post.design||null,time:(post.publish_at||'').slice(11,16)||undefined}));
    r.needsBuild=false;persist();
    if(activeReview()===r&&typeof details==='function')details(index);
   }).catch(()=>{});
@@ -587,7 +587,7 @@ async function buildCampaignFromBackend(){
   const backendPosts=await RM.posts(boostId);
   const result=finalStatus||started||{};
   if(Array.isArray(backendPosts)&&backendPosts.length){
-   r.items=backendPosts.map(post=>({id:post.id,postId:post.id,day:post.day||1,title:post.title||String(post.caption||'Scheduled post').split(/[.\n]/)[0].slice(0,42)||'Scheduled post',kicker:post.kicker||'',overlay:post.overlay_text||'',room:post.photo_room||'',kind:post.kind==='short_video'?'Video post':'Photo post',caption:post.caption||'',image:post.image_url||'',reviewed:post.client_status==='approved',publishStatus:post.publish_status||'',time:(post.publish_at||'').slice(11,16)||undefined}));
+   r.items=backendPosts.map(post=>({id:post.id,postId:post.id,day:post.day||1,title:post.title||String(post.caption||'Scheduled post').split(/[.\n]/)[0].slice(0,42)||'Scheduled post',kicker:post.kicker||'',overlay:post.overlay_text||'',room:post.photo_room||'',kind:post.kind==='short_video'?'Video post':'Photo post',caption:post.caption||'',image:post.image_url||'',reviewed:post.client_status==='approved',publishStatus:post.publish_status||'',needsLook:!!post.needs_look,design:post.design||null,time:(post.publish_at||'').slice(11,16)||undefined}));
   }
   r.needsBuild=false;r.engine=(result&&result.engine)||null;r.buildNotes=((result&&result.notes)||[]).slice();r.buildSource=(result&&result.source)||'';
   ReviewStudio.building.delete(r);   // before the re-render: the calendar draws its "building" state otherwise
